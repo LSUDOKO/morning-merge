@@ -18,7 +18,7 @@ Live: https://morning-merge.netlify.app
 
 - If a provider fails, the next one covers that desk. If nobody files, the desk's columns run as plain wire copy, so the paper always prints.
 - Models are chosen at run time from the gateway's live catalogue (`/api/v1/ai-gateway/providers/detailed`), which also supplies the prices used to print each edition's real cost, in credits, on the page.
-- **Letters to the editor**: a reader asks a question about an edition and a desk answers from that edition's facts only. The answer is stored, so it is paid for once and every later reader sees it. Five letters per edition.
+- **Letters to the editor**: a reader asks a question about an edition and a desk answers from that edition's facts only. The answer is stored, so it is paid for once and every later reader sees it. Five letters per edition: a letter reserves a numbered slot in Postgres before any model is called, so concurrent readers cannot exceed the cap or spend credits on answers that will not print. Letters and answers containing links are refused, and editions older than a week take no new mail.
 - Desks only write prose. Every number and link comes from the GitHub API, and any entry citing a pull request that is not in the facts is dropped before print (`ground()` in `src/newsroom.ts`).
 
 **Netlify Database** is the archive. An edition is written once and read from Postgres ever after.
@@ -69,7 +69,7 @@ No framework and no build step: functions return HTML.
 ## Deploy it
 
 1. The Netlify team must be on a credit-based plan (AI Gateway and Netlify Database do not exist on legacy plans).
-2. `netlify link`, then `netlify deploy` for a preview. The first deploy provisions the database and applies the three migrations.
+2. `netlify link`, then `netlify deploy` for a preview. The first deploy provisions the database and applies the four migrations.
 3. `netlify deploy --prod` once. AI Gateway switches on after the first production deploy.
 4. Optional: `netlify env:set GITHUB_TOKEN <token with no scopes>`.
 5. Open `/netlify/cli` (or any repository) to print the first edition.
@@ -96,6 +96,8 @@ Optional environment variables:
 ## Reader data
 
 No accounts and no cookies. A clipping is stored as a count per story. A letter's question and answer are stored and shown with the edition. The browser's local storage remembers which stories that browser clipped. Nothing else about readers is kept.
+
+To take a letter off the page, set `hidden = true` on its row in the `letters` table with a new migration or the Netlify Database console.
 
 ## Limits worth knowing
 

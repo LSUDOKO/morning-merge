@@ -10,7 +10,7 @@ const html = (body: string, status = 200, cdnSeconds = 0) =>
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": cdnSeconds ? "public, max-age=0, must-revalidate" : "no-store",
-      ...(cdnSeconds ? { "netlify-cdn-cache-control": `public, s-maxage=${cdnSeconds}, stale-while-revalidate=${cdnSeconds * 4}` } : {}),
+      ...(cdnSeconds ? { "netlify-cdn-cache-control": `public, s-maxage=${cdnSeconds}${cdnSeconds > 30 ? `, stale-while-revalidate=${cdnSeconds * 4}` : ""}` } : {}),
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "content-security-policy": "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -46,7 +46,7 @@ export default async (req: Request, context: Context) => {
       const edition = desk && (await db.edition(desk.id, today));
       if (desk && edition) {
         const [nav, trend, clips, letters] = await Promise.all([db.neighbours(desk.id, today), db.trend(desk.id, today), db.clips(edition.id), db.letters(edition.id)]);
-        return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `Today's edition for ${desk.owner}/${desk.repo}.`, path: `/${desk.owner}/${desk.repo}`, origin, feed: `/${desk.owner}/${desk.repo}/feed.xml`, body: editionBody(desk, edition, nav, true, trend, origin, clips, letters) }), 200, 120);
+        return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `Today's edition for ${desk.owner}/${desk.repo}.`, path: `/${desk.owner}/${desk.repo}`, origin, feed: `/${desk.owner}/${desk.repo}/feed.xml`, body: editionBody(desk, edition, nav, true, trend, origin, clips, letters) }), 200, 30);
       }
       // No edition yet today: this page asks the press to print one, then reloads.
       const latest = desk && (await db.latest(desk.id));
@@ -85,7 +85,7 @@ export default async (req: Request, context: Context) => {
     if (wantsMarkdown) return new Response(markdown(desk, edition), { headers: { "content-type": "text/markdown; charset=utf-8", "netlify-cdn-cache-control": "public, s-maxage=600" } });
     if (wantsJson) return Response.json({ repository: `${desk.owner}/${desk.repo}`, date: edition.edition_date, issue: edition.issue_no, headline: edition.headline, copy: edition.copy, facts: edition.facts, press: edition.press, costUsd: edition.cost_usd }, { headers: { "netlify-cdn-cache-control": "public, s-maxage=600" } });
     const [nav, trend, clips, letters] = await Promise.all([db.neighbours(desk.id, date), db.trend(desk.id, date), db.clips(edition.id), db.letters(edition.id)]);
-    return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `The ${date} edition for ${desk.owner}/${desk.repo}.`, path: `${base}/${date}`, origin, feed: `${base}/feed.xml`, body: editionBody(desk, edition, nav, date === today, trend, origin, clips, letters) }), 200, 600);
+    return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `The ${date} edition for ${desk.owner}/${desk.repo}.`, path: `${base}/${date}`, origin, feed: `${base}/feed.xml`, body: editionBody(desk, edition, nav, date === today, trend, origin, clips, letters) }), 200, 30);
   } catch (error) {
     console.error("[pages]", error);
     return html(page({ title: "The press jammed | The Morning Merge", description: "Something went wrong.", path: url.pathname, origin, noindex: true, body: messageBody("The press jammed", "The archive could not be read just now. Reload in a moment.") }), 500);

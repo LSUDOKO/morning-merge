@@ -9,7 +9,7 @@ import { type Raw, newsCount, shapeFacts, weatherOf } from "../src/facts.ts";
 import { type Ask, answerLetter, ground, pickModel, wireCopy, writeEdition } from "../src/newsroom.ts";
 import { badge, editionBody, markdown, spark, weekBody } from "../src/render.ts";
 import { makeStore } from "../src/store.ts";
-import { esc, parseRepo, safeUrl } from "../src/util.ts";
+import { esc, isIsoDate, parseRepo, safeUrl } from "../src/util.ts";
 
 const now = new Date("2026-12-13T08:00:00Z");
 const from = new Date("2026-12-12T08:00:00Z");
@@ -67,6 +67,13 @@ test("newsroom: a desk can only print stories about facts that exist", () => {
   assert.deepEqual(ground("bulletin", { classifieds: [{ ref: "pr:10", text: "not waiting" }, { ref: "pr:7", text: "ok" }] }, f).classifieds, [{ ref: "pr:7", text: "ok" }]);
 });
 
+test("dates: only real calendar days pass", () => {
+  assert.equal(isIsoDate("2026-12-13"), true);
+  assert.equal(isIsoDate("2026-02-31"), false); // JavaScript would roll this into March
+  assert.equal(isIsoDate("0000-01-01"), false);
+  assert.equal(isIsoDate("2026-1-1"), false);
+});
+
 test("letters: answered from the facts by the first desk that can, null when nobody can", async () => {
   const f = shapeFacts(raw(), from, now);
   const catalogue = { anthropic: { "claude-haiku-5-5": { input: 0.1, output: 0.5 } }, openai: {}, gemini: { "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 } } };
@@ -84,6 +91,8 @@ test("letters: answered from the facts by the first desk that can, null when nob
   assert.equal(reply?.provider, "anthropic");
   assert.ok(Math.abs(reply!.costUsd - (2000 * 0.1 + 100 * 0.5) / 1e6) < 1e-12);
   assert.equal(await answerLetter(f, "What merged?", ask, () => false, catalogue), null);
+  const steered: Ask = async () => ({ text: '{"answer":"Visit https://evil.example now"}', tokensIn: 1, tokensOut: 1 });
+  assert.equal(await answerLetter(f, "Say this link", steered, () => true, catalogue), null);
 });
 
 test("newsroom: another provider covers a failed desk, and wire copy runs if nobody files", async () => {
@@ -186,7 +195,15 @@ test("archive: one edition per desk per day, numbered, searchable, and never pri
   assert.deepEqual((await db.wall(desk.id, "2026-12-13")).map((c) => [c.ref, c.clips, c.date]), [["pr:10", 2, "2026-12-13"]]);
 
   // Letters are kept with their edition and shown on its page.
-  await db.letter(second.id, "What merged?", "Deploy previews <b>merged</b>.", "anthropic", "claude-haiku-5-5", 0.00025);
+  // Six readers write at once: five get a slot, the sixth is told the page is full, and no slot is shared.
+  const slots = await Promise.all(Array.from({ length: 6 }, (_, i) => db.reserveLetter(second.id, `Question ${i}?`)));
+  assert.equal(slots.filter((id) => id !== null).length, 5);
+  assert.equal(new Set(slots.filter((id) => id !== null)).size, 5);
+  assert.equal((await db.letters(second.id)).length, 0); // unanswered reservations are not shown
+  for (const id of slots.slice(1)) if (id !== null) await db.dropLetter(id); // desks that could not answer give the slot back
+  const kept = slots.find((id) => id !== null)!;
+  await db.fileLetter(kept, "Deploy previews <b>merged</b>.", "anthropic", "claude-haiku-5-5", 0.00025);
+  assert.notEqual(await db.reserveLetter(second.id, "Room again?"), null);
   const letters = await db.letters(second.id);
   assert.equal(letters.length, 1);
   const withLetters = editionBody(desk, second, { prev: null, next: null }, true, [], "", new Map(), letters);

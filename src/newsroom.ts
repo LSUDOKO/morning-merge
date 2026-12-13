@@ -325,7 +325,8 @@ export async function answerLetter(f: Facts, question: string, ask: Ask = askGat
     try {
       const reply = await ask(provider, model, LETTERS_RULES, user, 300);
       const answer = String(parseJson(reply.text)?.answer ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
-      if (answer) return { answer, provider, model, costUsd: (reply.tokensIn * price.input + reply.tokensOut * price.output) / 1e6 };
+      // Printed answers never carry links: a steered model must not be able to advertise one to every reader.
+      if (answer && !/https?:\/\/|www\./i.test(answer)) return { answer, provider, model, costUsd: (reply.tokensIn * price.input + reply.tokensOut * price.output) / 1e6 };
     } catch (error) {
       console.error(`[letters] ${provider} could not answer`, error);
     }

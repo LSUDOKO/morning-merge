@@ -1,5 +1,6 @@
 // The archive: every desk and every edition lives in Netlify Database (Postgres).
 import { getDatabase } from "@netlify/database";
+import { LETTERS_PER_EDITION } from "./util.ts";
 import type { Facts } from "./facts.ts";
 import type { Byline, Copy } from "./newsroom.ts";
 
@@ -115,8 +116,8 @@ export function makeStore(sql: Sql) {
     async trend(deskId: number, upTo: string, editions = 14): Promise<TrendPoint[]> {
       const rows = await sql<TrendPoint>`
         SELECT to_char(edition_date, 'YYYY-MM-DD') AS date,
-               jsonb_array_length(facts->'merged')::int AS merged,
-               (facts->'commits'->>'count')::int AS commits,
+               COALESCE(jsonb_array_length(facts->'merged'), 0)::int AS merged,
+               COALESCE((facts->'commits'->>'count')::int, 0) AS commits,
                (facts->'repo'->>'openIssues')::int AS open,
                (facts->'repo'->>'stars')::int AS stars,
                (facts->'ci'->>'passRate')::float8 AS pass
@@ -129,14 +130,14 @@ export function makeStore(sql: Sql) {
     async week(deskId: number, upTo: string): Promise<{ days: WeekDay[]; people: { login: string; commits: number }[] }> {
       const days = await sql<WeekDay>`
         SELECT to_char(edition_date, 'YYYY-MM-DD') AS date, headline, copy->'lead'->>'deck' AS deck,
-               jsonb_array_length(facts->'merged')::int AS merged, jsonb_array_length(facts->'opened')::int AS opened,
-               jsonb_array_length(facts->'fixed')::int AS fixed, (facts->'commits'->>'count')::int AS commits,
-               (facts->'ci'->>'success')::int AS passed, (facts->'ci'->>'failure')::int AS failed
+               COALESCE(jsonb_array_length(facts->'merged'), 0)::int AS merged, COALESCE(jsonb_array_length(facts->'opened'), 0)::int AS opened,
+               COALESCE(jsonb_array_length(facts->'fixed'), 0)::int AS fixed, COALESCE((facts->'commits'->>'count')::int, 0) AS commits,
+               COALESCE((facts->'ci'->>'success')::int, 0) AS passed, COALESCE((facts->'ci'->>'failure')::int, 0) AS failed
         FROM editions WHERE desk_id = ${deskId} AND edition_date <= ${upTo} AND edition_date > ${upTo}::date - 7
           AND (facts->'window'->>'slow')::boolean IS NOT TRUE
         ORDER BY edition_date DESC`;
       const people = await sql<{ login: string; commits: number }>`
-        SELECT a->>'login' AS login, SUM((a->>'count')::int)::int AS commits
+        SELECT a->>'login' AS login, COALESCE(SUM((a->>'count')::int), 0)::int AS commits
         FROM editions, jsonb_array_elements(facts->'commits'->'authors') a
         WHERE desk_id = ${deskId} AND edition_date <= ${upTo} AND edition_date > ${upTo}::date - 7
           AND (facts->'window'->>'slow')::boolean IS NOT TRUE
@@ -166,12 +167,34 @@ export function makeStore(sql: Sql) {
         ORDER BY c.clips DESC, e.edition_date DESC LIMIT 8`;
     },
 
-    async letter(editionId: number, question: string, answer: string, provider: string, model: string, costUsd: number): Promise<void> {
-      await sql`INSERT INTO letters (edition_id, question, answer, provider, model, cost_usd) VALUES (${editionId}, ${question}, ${answer}, ${provider}, ${model}, ${costUsd})`;
+    /** Takes one of the edition's five letter slots before any model is called. Null when the page is full. */
+    async reserveLetter(editionId: number, question: string): Promise<number | null> {
+      // A reservation whose answer never arrived (the function died mid-call) gives its slot back.
+      await sql`DELETE FROM letters WHERE edition_id = ${editionId} AND answer = '' AND asked_at < now() - interval '2 minutes'`;
+      // Two readers can pick the same free slot; the unique constraint lets one through and the other tries the next.
+      for (let attempt = 0; attempt < LETTERS_PER_EDITION; attempt++) {
+        const [row] = await sql<{ id: number }>`
+          INSERT INTO letters (edition_id, slot, question)
+          SELECT ${editionId}, s, ${question} FROM generate_series(1, ${LETTERS_PER_EDITION}) s
+          WHERE NOT EXISTS (SELECT 1 FROM letters WHERE edition_id = ${editionId} AND slot = s)
+          ORDER BY s LIMIT 1
+          ON CONFLICT (edition_id, slot) DO NOTHING RETURNING id`;
+        if (row) return row.id;
+      }
+      return null;
     },
 
+    async fileLetter(id: number, answer: string, provider: string, model: string, costUsd: number): Promise<void> {
+      await sql`UPDATE letters SET answer = ${answer}, provider = ${provider}, model = ${model}, cost_usd = ${costUsd} WHERE id = ${id}`;
+    },
+
+    async dropLetter(id: number): Promise<void> {
+      await sql`DELETE FROM letters WHERE id = ${id}`;
+    },
+
+    /** Answered letters that the owner has not hidden. */
     async letters(editionId: number): Promise<Letter[]> {
-      return sql<Letter>`SELECT question, answer, provider, model FROM letters WHERE edition_id = ${editionId} ORDER BY asked_at`;
+      return sql<Letter>`SELECT question, answer, provider, model FROM letters WHERE edition_id = ${editionId} AND answer <> '' AND NOT hidden ORDER BY slot`;
     },
 
     /** Desks that were read this week and have no edition for the given day yet: the morning delivery round. */

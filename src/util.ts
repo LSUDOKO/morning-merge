@@ -27,7 +27,12 @@ export const plain = (markdown: unknown): string =>
 /** The paper's day is the UTC day. ponytail: one timezone for everyone; add a per-desk timezone if teams ask. */
 export const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
-export const isIsoDate = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
+export const isIsoDate = (s: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || s < "2000-01-01") return false;
+  const t = Date.parse(s + "T00:00:00Z");
+  // JavaScript rolls 2026-02-31 over to March; Postgres rejects it. Only dates that survive a round trip are real.
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
 
 export const longDate = (iso: string): string =>
   new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {
