@@ -1,0 +1,28 @@
+{
+  "name": "morning-merge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Morning Merge: a daily newspaper for your repository, written by three AI desks through Netlify AI Gateway and archived in Netlify Database.",
+  "scripts": {
+    "dev": "netlify dev",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@google/genai": "^3.9.0",
+    "@netlify/database": "^2.0.4",
+    "@netlify/functions": "^7.0.0",
+    "openai": "^7.74.0"
+  },
+  "devDependencies": {
+    "@netlify/database-dev": "^1.0.2",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

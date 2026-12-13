@@ -1,0 +1,6 @@
+# No build step: static assets in public/, pages rendered by functions.
+[build]
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"

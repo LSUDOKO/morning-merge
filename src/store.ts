@@ -1,0 +1,122 @@
+// The archive: every desk and every edition lives in Netlify Database (Postgres).
+import { getDatabase } from "@netlify/database";
+import type { Facts } from "./facts.ts";
+import type { Byline, Copy } from "./newsroom.ts";
+
+export interface Desk { id: number; owner: string; repo: string; slug: string; description: string | null; avatar_url: string | null }
+
+export interface Edition {
+  id: number;
+  desk_id: number;
+  edition_date: string; // YYYY-MM-DD
+  issue_no: number;
+  headline: string;
+  facts: Facts;
+  copy: Copy;
+  press: Byline[];
+  cost_usd: number;
+  printed_at: string;
+}
+
+export interface EditionCard { owner: string; repo: string; avatar_url: string | null; edition_date: string; issue_no: number; headline: string; deck: string | null }
+
+type Sql = ReturnType<typeof getDatabase>["sql"];
+
+const EDITION_COLUMNS = `id, desk_id, to_char(edition_date, 'YYYY-MM-DD') AS edition_date, issue_no, headline, facts, copy, press, cost_usd::float8 AS cost_usd, printed_at`;
+
+export function makeStore(sql: Sql) {
+  const cols = sql.raw(EDITION_COLUMNS); // a constant, never user input
+  return {
+    async desk(slug: string): Promise<Desk | null> {
+      const [row] = await sql<Desk>`SELECT * FROM desks WHERE slug = ${slug.toLowerCase()}`;
+      return row ?? null;
+    },
+
+    async openDesk(owner: string, repo: string, description: string, avatar: string): Promise<Desk> {
+      const [row] = await sql<Desk>`
+        INSERT INTO desks (owner, repo, slug, description, avatar_url)
+        VALUES (${owner}, ${repo}, ${`${owner}/${repo}`.toLowerCase()}, ${description}, ${avatar})
+        ON CONFLICT (slug) DO UPDATE SET owner = EXCLUDED.owner, repo = EXCLUDED.repo, description = EXCLUDED.description, avatar_url = EXCLUDED.avatar_url
+        RETURNING *`;
+      return row!;
+    },
+
+    async edition(deskId: number, date: string): Promise<Edition | null> {
+      const [row] = await sql<Edition>`SELECT ${cols} FROM editions WHERE desk_id = ${deskId} AND edition_date = ${date}`;
+      return row ?? null;
+    },
+
+    async latest(deskId: number): Promise<Edition | null> {
+      const [row] = await sql<Edition>`SELECT ${cols} FROM editions WHERE desk_id = ${deskId} ORDER BY edition_date DESC LIMIT 1`;
+      return row ?? null;
+    },
+
+    /** Saves an edition. If another request printed the same day first, that edition wins and is returned. */
+    async save(deskId: number, date: string, headline: string, facts: Facts, copy: Copy, press: Byline[], costUsd: number, search: string): Promise<Edition> {
+      await sql`
+        INSERT INTO editions (desk_id, edition_date, issue_no, headline, facts, copy, press, cost_usd, search_text)
+        VALUES (${deskId}, ${date}, (SELECT COALESCE(MAX(issue_no), 0) + 1 FROM editions WHERE desk_id = ${deskId}),
+                ${headline}, ${JSON.stringify(facts)}::jsonb, ${JSON.stringify(copy)}::jsonb, ${JSON.stringify(press)}::jsonb, ${costUsd}, ${search})
+        ON CONFLICT (desk_id, edition_date) DO NOTHING`;
+      return (await this.edition(deskId, date))!;
+    },
+
+    async neighbours(deskId: number, date: string): Promise<{ prev: string | null; next: string | null }> {
+      const [row] = await sql<{ prev: string | null; next: string | null }>`
+        SELECT (SELECT to_char(MAX(edition_date), 'YYYY-MM-DD') FROM editions WHERE desk_id = ${deskId} AND edition_date < ${date}) AS prev,
+               (SELECT to_char(MIN(edition_date), 'YYYY-MM-DD') FROM editions WHERE desk_id = ${deskId} AND edition_date > ${date}) AS next`;
+      return row ?? { prev: null, next: null };
+    },
+
+    /** Back issues, newest first. With a query, full-text search over everything the desks wrote. */
+    async backIssues(deskId: number, query = ""): Promise<{ edition_date: string; issue_no: number; headline: string; cost_usd: number; excerpt: string | null }[]> {
+      if (query.trim())
+        return sql`
+          SELECT to_char(edition_date, 'YYYY-MM-DD') AS edition_date, issue_no, headline, cost_usd::float8 AS cost_usd,
+                 ts_headline('english', search_text, q, 'MaxWords=24, MinWords=10, StartSel=[[, StopSel=]]') AS excerpt
+          FROM editions, websearch_to_tsquery('english', ${query}) q
+          WHERE desk_id = ${deskId} AND tsv @@ q
+          ORDER BY ts_rank(tsv, q) DESC, edition_date DESC LIMIT 60`;
+      return sql`
+        SELECT to_char(edition_date, 'YYYY-MM-DD') AS edition_date, issue_no, headline, cost_usd::float8 AS cost_usd, NULL AS excerpt
+        FROM editions WHERE desk_id = ${deskId} ORDER BY edition_date DESC LIMIT 120`;
+    },
+
+    /** The newest edition of every desk, most recently printed first. */
+    async newsstand(limit = 12): Promise<EditionCard[]> {
+      return sql<EditionCard>`
+        SELECT * FROM (
+          SELECT DISTINCT ON (d.id) d.owner, d.repo, d.avatar_url, to_char(e.edition_date, 'YYYY-MM-DD') AS edition_date,
+                 e.issue_no, e.headline, e.copy->'lead'->>'deck' AS deck, e.printed_at
+          FROM editions e JOIN desks d ON d.id = e.desk_id
+          ORDER BY d.id, e.edition_date DESC
+        ) latest ORDER BY printed_at DESC LIMIT ${limit}`;
+    },
+
+    async printedSince(hours: number): Promise<number> {
+      const [row] = await sql<{ n: number }>`SELECT COUNT(*)::int AS n FROM editions WHERE printed_at > NOW() - make_interval(hours => ${hours})`;
+      return row?.n ?? 0;
+    },
+
+    async circulation(): Promise<{ desks: number; editions: number; usd: number }> {
+      const [row] = await sql<{ desks: number; editions: number; usd: number }>`
+        SELECT (SELECT COUNT(*)::int FROM desks) AS desks, COUNT(*)::int AS editions, COALESCE(SUM(cost_usd), 0)::float8 AS usd FROM editions`;
+      return row ?? { desks: 0, editions: 0, usd: 0 };
+    },
+
+    /** Desks that were read this week and have no edition for the given day yet: the morning delivery round. */
+    async deliveryRound(date: string, limit: number): Promise<Desk[]> {
+      return sql<Desk>`
+        SELECT d.* FROM desks d JOIN editions e ON e.desk_id = d.id
+        WHERE e.printed_at > NOW() - INTERVAL '7 days'
+          AND NOT EXISTS (SELECT 1 FROM editions t WHERE t.desk_id = d.id AND t.edition_date = ${date})
+        GROUP BY d.id ORDER BY COUNT(*) DESC, MAX(e.printed_at) DESC LIMIT ${limit}`;
+    },
+  };
+}
+
+export type Store = ReturnType<typeof makeStore>;
+
+let shared: Store | undefined;
+/** The connection is configured by Netlify: production, a deploy preview's branch, or the local dev database. */
+export const store = (): Store => (shared ??= makeStore(getDatabase().sql));
