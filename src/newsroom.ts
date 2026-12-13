@@ -103,21 +103,26 @@ export const askGateway: Ask = async (provider, model, system, user, maxTokens) 
   }
   if (provider === "openai") {
     openai ??= new OpenAI({ timeout: CALL_TIMEOUT, maxRetries: 1 });
-    const res = await openai.chat.completions.create({
+    const request = {
       model,
-      max_completion_tokens: maxTokens,
-      response_format: { type: "json_object" },
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-    });
+      // Reasoning models spend output tokens thinking before they write, so the ceiling is generous.
+      max_completion_tokens: maxTokens * 3,
+      response_format: { type: "json_object" as const },
+      messages: [{ role: "system" as const, content: system }, { role: "user" as const, content: user }],
+    };
+    // Newspaper copy needs no deliberation. Models that reject the setting are asked again without it.
+    const res = await openai.chat.completions
+      .create({ ...request, reasoning_effort: "none" })
+      .catch((error) => (error?.status === 400 ? openai!.chat.completions.create(request) : Promise.reject(error)));
     return { text: res.choices[0]?.message?.content ?? "", tokensIn: res.usage?.prompt_tokens ?? 0, tokensOut: res.usage?.completion_tokens ?? 0 };
   }
   gemini ??= new GoogleGenAI({});
   const res = await gemini.models.generateContent({
     model,
     contents: user,
-    config: { systemInstruction: system, responseMimeType: "application/json", maxOutputTokens: maxTokens, abortSignal: AbortSignal.timeout(CALL_TIMEOUT) },
+    config: { systemInstruction: system, responseMimeType: "application/json", maxOutputTokens: maxTokens * 3, abortSignal: AbortSignal.timeout(CALL_TIMEOUT) },
   });
-  return { text: res.text ?? "", tokensIn: res.usageMetadata?.promptTokenCount ?? 0, tokensOut: res.usageMetadata?.candidatesTokenCount ?? 0 };
+  return { text: res.text ?? "", tokensIn: res.usageMetadata?.promptTokenCount ?? 0, tokensOut: (res.usageMetadata?.candidatesTokenCount ?? 0) + (res.usageMetadata?.thoughtsTokenCount ?? 0) };
 };
 
 // ---------- briefs ----------

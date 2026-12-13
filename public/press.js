@@ -12,6 +12,13 @@
     });
   }
 
+  // Left and right arrows turn to the previous and next edition.
+  document.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+    const link = event.key === "ArrowLeft" ? document.querySelector('a[rel="prev"]') : event.key === "ArrowRight" ? document.querySelector('a[rel="next"]') : null;
+    if (link) location.href = link.href;
+  });
+
   const room = document.querySelector("[data-print]");
   if (!room) return;
   const status = room.querySelector(".status");

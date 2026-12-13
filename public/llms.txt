@@ -1,0 +1,16 @@
+# The Morning Merge
+
+A daily newspaper for any public GitHub repository. Each edition is written once from GitHub facts and stored; nothing here requires a login.
+
+## Reading an edition
+
+- /{owner}/{repo}/{YYYY-MM-DD}.md : one edition as Markdown
+- /{owner}/{repo}/{YYYY-MM-DD}.json : the same edition with the underlying facts, the prose, and which model wrote each section
+- /{owner}/{repo}/feed.xml : RSS of every edition for a repository
+- /{owner}/{repo}/archive?q={words} : full-text search over back issues
+- /{owner}/{repo}/week : seven days of totals, added up from stored editions
+- /{owner}/{repo}/badge.svg : the latest CI forecast as a README badge
+
+## Printing
+
+POST /api/print with JSON {"repo":"owner/name"} prints today's edition if it does not exist yet and returns its URL. It is rate-limited and capped per day.

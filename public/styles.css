@@ -203,6 +203,14 @@ main h2, .colophon h2 {
 .staff img { border-radius: 50%; filter: grayscale(1) contrast(1.2); }
 .staff b { font-variant-numeric: tabular-nums; }
 
+.almanac table { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.almanac th { text-align: left; font-weight: 400; padding: 0.28rem 0; }
+.almanac td { text-align: right; font-weight: 800; white-space: nowrap; padding: 0.28rem 0 0.28rem 0.5rem; }
+.almanac tr { border-bottom: 1px dotted var(--muted); }
+.spark { display: inline-block; vertical-align: middle; width: 5.5rem; height: 1.25rem; overflow: visible; }
+.spark polyline { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark circle { fill: var(--spot); }
+
 /* ---------- more stories ---------- */
 
 .stories, .col.shipping, .opinion { padding-bottom: 2rem; }
@@ -238,6 +246,24 @@ main h2, .colophon h2 {
 /* ---------- pager, colophon, footer ---------- */
 
 .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1.5rem; border-top: 4px double var(--ink); border-bottom: var(--hair); padding: 0.6rem 0; font-family: var(--sans); font-size: 0.85rem; font-weight: 600; }
+
+.badge-offer { padding: 1.25rem 0 0; }
+.badge-offer h2 { font-family: var(--sans); font-weight: 800; font-size: 1rem; margin-bottom: 0.4rem; }
+.badge-offer p { font-size: 1rem; }
+.badge-offer img { vertical-align: middle; }
+.badge-offer pre { margin: 0.6rem 0 0; padding: 0.6rem 0.75rem; border: var(--hair); background: var(--paper-deep); overflow-x: auto; font-size: 0.8rem; }
+.badge-offer code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+
+.week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem; margin: 2rem 0; }
+.week .deck { margin-top: 1rem; }
+.totals { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.totals th { text-align: left; font-weight: 400; padding: 0.35rem 0; }
+.totals td { text-align: right; font-weight: 800; padding: 0.35rem 0; }
+.totals tr { border-bottom: 1px dotted var(--muted); }
+.people { list-style: none; padding: 0; font-family: var(--sans); font-size: 0.9rem; counter-reset: rank; }
+.people li { display: flex; gap: 0.6rem; padding: 0.35rem 0; border-bottom: 1px dotted var(--muted); counter-increment: rank; }
+.people li::before { content: counter(rank); width: 1.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.people span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .colophon { padding: 1.5rem 0 0; }
 .colophon h2 { border-top: 0; font-size: 1rem; }
@@ -361,7 +387,7 @@ mark { background: color-mix(in srgb, var(--spot) 22%, transparent); color: inhe
 
 @media print {
   body { background: #fff; font-size: 11pt; }
-  .pager, .skip, .foot, .subscribe { display: none; }
+  .pager, .skip, .foot, .subscribe, .badge-offer { display: none; }
   .sheet { max-width: none; padding: 0; }
   a { text-decoration: none; }
 }

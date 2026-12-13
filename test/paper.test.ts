@@ -7,7 +7,7 @@ import { NetlifyDB } from "@netlify/database-dev";
 import { printEdition } from "../src/edition.ts";
 import { type Raw, newsCount, shapeFacts, weatherOf } from "../src/facts.ts";
 import { type Ask, ground, pickModel, wireCopy, writeEdition } from "../src/newsroom.ts";
-import { editionBody, markdown } from "../src/render.ts";
+import { badge, editionBody, markdown, spark, weekBody } from "../src/render.ts";
 import { makeStore } from "../src/store.ts";
 import { esc, parseRepo, safeUrl } from "../src/util.ts";
 
@@ -146,6 +146,19 @@ test("archive: one edition per desk per day, numbered, searchable, and never pri
   assert.equal(await db.printedSince(24), 2);
   assert.deepEqual((await db.deliveryRound("2026-12-14", 4)).map((d) => d.slug), ["acme/cli"]);
   assert.deepEqual(await db.deliveryRound("2026-12-13", 4), []);
+
+  // Trends and the weekly review are computed in SQL from the stored facts.
+  const trend = await db.trend(desk.id, "2026-12-13");
+  assert.deepEqual(trend.map((t) => [t.date, t.merged, t.commits, t.stars]), [["2026-12-12", 2, 2, 100], ["2026-12-13", 2, 2, 100]]);
+  assert.ok(Math.abs(trend[0]!.pass! - 2 / 3) < 1e-9);
+  const week = await db.week(desk.id, "2026-12-13");
+  assert.deepEqual(week.days.map((d) => [d.date, d.merged, d.passed, d.failed]), [["2026-12-13", 2, 2, 1], ["2026-12-12", 2, 2, 1]]);
+  assert.deepEqual(week.people, [{ login: "ada", commits: 4 }]);
+  assert.match(weekBody(desk, "2026-12-13", week), /Pull requests merged<\/th><td>4</);
+  assert.match(badge(second), /showers 67%/);
+  assert.match(badge(null), /no edition yet/);
+  assert.equal(spark([1], "x"), ""); // one point is not a trend
+  assert.match(spark([1, null, 3], "x"), /<polyline points="2.0,18.0 98.0,2.0"/);
 
   // An edition that already exists is served from the archive: no GitHub call, no model call.
   const ask: Ask = async () => { throw new Error("the press must not run"); };

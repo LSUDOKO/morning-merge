@@ -20,6 +20,9 @@ export interface Edition {
 
 export interface EditionCard { owner: string; repo: string; avatar_url: string | null; edition_date: string; issue_no: number; headline: string; deck: string | null }
 
+export interface TrendPoint { date: string; merged: number; commits: number; open: number; stars: number; pass: number | null }
+export interface WeekDay { date: string; headline: string; deck: string | null; merged: number; opened: number; fixed: number; commits: number; passed: number; failed: number }
+
 type Sql = ReturnType<typeof getDatabase>["sql"];
 
 const EDITION_COLUMNS = `id, desk_id, to_char(edition_date, 'YYYY-MM-DD') AS edition_date, issue_no, headline, facts, copy, press, cost_usd::float8 AS cost_usd, printed_at`;
@@ -102,6 +105,39 @@ export function makeStore(sql: Sql) {
       const [row] = await sql<{ desks: number; editions: number; usd: number }>`
         SELECT (SELECT COUNT(*)::int FROM desks) AS desks, COUNT(*)::int AS editions, COALESCE(SUM(cost_usd), 0)::float8 AS usd FROM editions`;
       return row ?? { desks: 0, editions: 0, usd: 0 };
+    },
+
+    /** One row per edition, oldest first: the numbers behind the almanac's sparklines. */
+    async trend(deskId: number, upTo: string, editions = 14): Promise<TrendPoint[]> {
+      const rows = await sql<TrendPoint>`
+        SELECT to_char(edition_date, 'YYYY-MM-DD') AS date,
+               jsonb_array_length(facts->'merged')::int AS merged,
+               (facts->'commits'->>'count')::int AS commits,
+               (facts->'repo'->>'openIssues')::int AS open,
+               (facts->'repo'->>'stars')::int AS stars,
+               (facts->'ci'->>'passRate')::float8 AS pass
+        FROM editions WHERE desk_id = ${deskId} AND edition_date <= ${upTo}
+        ORDER BY edition_date DESC LIMIT ${editions}`;
+      return rows.reverse();
+    },
+
+    /** The seven days ending on a date, added up in SQL from each edition's stored facts. */
+    async week(deskId: number, upTo: string): Promise<{ days: WeekDay[]; people: { login: string; commits: number }[] }> {
+      const days = await sql<WeekDay>`
+        SELECT to_char(edition_date, 'YYYY-MM-DD') AS date, headline, copy->'lead'->>'deck' AS deck,
+               jsonb_array_length(facts->'merged')::int AS merged, jsonb_array_length(facts->'opened')::int AS opened,
+               jsonb_array_length(facts->'fixed')::int AS fixed, (facts->'commits'->>'count')::int AS commits,
+               (facts->'ci'->>'success')::int AS passed, (facts->'ci'->>'failure')::int AS failed
+        FROM editions WHERE desk_id = ${deskId} AND edition_date <= ${upTo} AND edition_date > ${upTo}::date - 7
+          AND (facts->'window'->>'slow')::boolean IS NOT TRUE
+        ORDER BY edition_date DESC`;
+      const people = await sql<{ login: string; commits: number }>`
+        SELECT a->>'login' AS login, SUM((a->>'count')::int)::int AS commits
+        FROM editions, jsonb_array_elements(facts->'commits'->'authors') a
+        WHERE desk_id = ${deskId} AND edition_date <= ${upTo} AND edition_date > ${upTo}::date - 7
+          AND (facts->'window'->>'slow')::boolean IS NOT TRUE
+        GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
+      return { days, people };
     },
 
     /** Desks that were read this week and have no edition for the given day yet: the morning delivery round. */

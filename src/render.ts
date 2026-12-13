@@ -1,7 +1,7 @@
 // Every page is a server-rendered HTML string. All dynamic text passes through esc(); all links through safeUrl().
 import { type Facts, type Item, type Weather, refIndex, weatherOf } from "./facts.ts";
 import type { Byline, Copy, Entry } from "./newsroom.ts";
-import type { Desk, Edition, EditionCard } from "./store.ts";
+import type { Desk, Edition, EditionCard, TrendPoint, WeekDay } from "./store.ts";
 import { esc, fmtCredits, longDate, safeUrl, shortDate } from "./util.ts";
 
 const SITE = "The Morning Merge";
@@ -81,6 +81,36 @@ const sourceLine = (i: Item): string =>
 const delta = (d: number | undefined): string =>
   d === undefined ? "" : d === 0 ? `<span class="delta" title="No change since the previous edition">=</span>` : `<span class="delta ${d > 0 ? "up" : "down"}" title="Since the previous edition">${d > 0 ? "▲" : "▼"} ${n(Math.abs(d))}</span>`;
 
+// ---------- the almanac: trends drawn from the archive ----------
+
+/** A tiny line chart. Values are plotted oldest to newest; the last point is marked. */
+export function spark(values: (number | null)[], label: string): string {
+  const pts = values.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] !== null);
+  if (pts.length < 2) return "";
+  const lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+  const x = (i: number) => (values.length === 1 ? 0 : (i / (values.length - 1)) * 96 + 2);
+  const y = (v: number) => (hi === lo ? 10 : 18 - ((v - lo) / (hi - lo)) * 16);
+  const last = pts[pts.length - 1]!;
+  return `<svg class="spark" viewBox="0 0 100 20" width="100" height="20" role="img" aria-label="${esc(label)}"><polyline points="${pts.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ")}"/><circle cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="2.2"/></svg>`;
+}
+
+function almanac(trend: TrendPoint[]): string {
+  if (trend.length < 2) return "";
+  const row = (name: string, values: (number | null)[], show: (v: number) => string) => {
+    const latest = [...values].reverse().find((v) => v !== null);
+    const chart = spark(values, `${name} over the last ${trend.length} editions`);
+    return chart && latest !== undefined && latest !== null ? `<tr><th scope="row">${name}</th><td>${chart}</td><td>${show(latest)}</td></tr>` : "";
+  };
+  const rows = [
+    row("Merged per edition", trend.map((t) => t.merged), n),
+    row("Commits per edition", trend.map((t) => t.commits), n),
+    row("CI pass rate", trend.map((t) => t.pass), (v) => `${Math.round(v * 100)}%`),
+    row("Open issues and pulls", trend.map((t) => t.open), n),
+    row("Stars", trend.map((t) => t.stars), n),
+  ].join("");
+  return rows ? `<section class="almanac"><h2>The almanac, last ${trend.length} editions</h2><table>${rows}</table></section>` : "";
+}
+
 // ---------- the edition ----------
 
 function column(title: string, cls: string, list: Entry[], index: Map<string, Item>, render: (e: Entry, i: Item) => string): string {
@@ -106,7 +136,7 @@ function colophon(press: Byline[], cost: number): string {
 </section>`;
 }
 
-export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; next: string | null }, isToday: boolean): string {
+export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; next: string | null }, isToday: boolean, trend: TrendPoint[] = [], origin = ""): string {
   const f: Facts = e.facts, c: Copy = e.copy;
   const index = refIndex(f);
   const base = `/${desk.owner}/${desk.repo}`;
@@ -186,7 +216,7 @@ export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; 
 <main id="content">
   <div class="front">
     ${leadHtml}
-    <aside class="rail">${weatherBox}${ticker}${desk_staff}</aside>
+    <aside class="rail">${weatherBox}${ticker}${almanac(trend)}${desk_staff}</aside>
   </div>
   ${stories ? `<section class="stories"><h2>Also merged</h2><div class="story-grid">${stories}</div></section>` : ""}
   ${shipping}
@@ -194,12 +224,19 @@ export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; 
   ${opinion}
 </main>
 <nav class="pager" aria-label="Editions">
-  ${nav.prev ? `<a href="${base}/${nav.prev}">Previous edition, ${esc(shortDate(nav.prev))}</a>` : "<span></span>"}
+  ${nav.prev ? `<a rel="prev" href="${base}/${nav.prev}">Previous edition, ${esc(shortDate(nav.prev))}</a>` : "<span></span>"}
   <a href="${base}/archive">Back issues</a>
+  <a href="${base}/week">The week in review</a>
   <a href="${base}/feed.xml">RSS</a>
   <a href="${base}/${e.edition_date}.md">Markdown, for agents</a>
-  ${nav.next ? `<a href="${base}/${nav.next}">Next edition, ${esc(shortDate(nav.next))}</a>` : "<span></span>"}
+  <a href="${base}/${e.edition_date}.json">JSON</a>
+  ${nav.next ? `<a rel="next" href="${base}/${nav.next}">Next edition, ${esc(shortDate(nav.next))}</a>` : "<span></span>"}
 </nav>
+<section class="badge-offer">
+  <h2>Put the forecast in your README</h2>
+  <p><img src="${base}/badge.svg" alt="CI weather badge for ${esc(desk.owner)}/${esc(desk.repo)}" height="20"> updates with every edition and links your team to the paper.</p>
+  <pre><code>[![CI weather](${esc(origin)}${base}/badge.svg)](${esc(origin)}${base})</code></pre>
+</section>
 ${colophon(e.press, e.cost_usd)}
 ${footer()}`;
 }
@@ -334,4 +371,52 @@ ${c.editorial ? `\n## Opinion: ${c.editorial.headline}\n\n${c.editorial.body}\n`
 - Pull requests merged: ${f.merged.length}
 - CI: ${f.ci.success} passed, ${f.ci.failure} failed
 `;
+}
+
+// ---------- the week in review ----------
+
+export function weekBody(desk: Desk, upTo: string, week: { days: WeekDay[]; people: { login: string; commits: number }[] }): string {
+  const base = `/${desk.owner}/${desk.repo}`;
+  const sum = (pick: (d: WeekDay) => number) => week.days.reduce((total, d) => total + (pick(d) || 0), 0);
+  const passed = sum((d) => d.passed), failed = sum((d) => d.failed);
+  const busiest = [...week.days].sort((a, b) => b.merged - a.merged)[0];
+  const totals: [string, string][] = [
+    ["Pull requests merged", n(sum((d) => d.merged))],
+    ["Commits", n(sum((d) => d.commits))],
+    ["Issues opened", n(sum((d) => d.opened))],
+    ["Issues fixed", n(sum((d) => d.fixed))],
+    ["CI runs passed", passed + failed ? `${Math.round((passed / (passed + failed)) * 100)}% of ${n(passed + failed)}` : "none ran"],
+  ];
+  const chronological = [...week.days].reverse();
+  return `${nameplate(`<p><strong>The week in review</strong><br>${esc(desk.owner)}/${esc(desk.repo)}</p>`, `<p><strong>${plural(week.days.length, "edition")}</strong><br>in the seven days to ${esc(shortDate(upTo))}</p>`)}
+<main id="content" class="archive week">
+  <h1>The week at ${esc(desk.owner)}/${esc(desk.repo)}</h1>
+  ${week.days.length ? `<p class="deck">${busiest && busiest.merged ? `The busiest day was ${esc(longDate(busiest.date))}, with ${plural(busiest.merged, "merge")}.` : "A week without a merge."} Every figure here is added up from the editions in the archive; nothing was written by a model.</p>
+  <div class="week-grid">
+    <section><h2>The week in numbers</h2><table class="totals">${totals.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join("")}
+      <tr><th scope="row">Merges, day by day</th><td>${spark(chronological.map((d) => d.merged), "Merges per day this week") || "one edition so far"}</td></tr></table></section>
+    <section><h2>Who filed the most commits</h2>${week.people.length ? `<ol class="people">${week.people.map((p) => `<li><span>@${esc(p.login)}</span><b>${n(p.commits)}</b></li>`).join("")}</ol>` : `<p>No commits this week.</p>`}</section>
+  </div>
+  <h2>Front pages this week</h2>
+  <ol class="issues">${week.days.map((d) => `<li><a href="${base}/${d.date}"><span class="when">${esc(longDate(d.date))}</span><span class="what">${esc(d.headline)}</span></a>${d.deck ? `<p class="excerpt">${esc(d.deck)}</p>` : ""}<span class="muted">${plural(d.merged, "merge")}, ${plural(d.commits, "commit")}</span></li>`).join("")}</ol>`
+    : `<p class="empty">No editions were printed in the seven days to ${esc(longDate(upTo))}.</p>`}
+  <p><a href="${base}">Today's edition</a></p>
+</main>
+${footer()}`;
+}
+
+// ---------- README badge ----------
+
+const BADGE: Record<Weather, [string, string]> = { clear: ["clear", "#2c6a37"], fair: ["fair", "#4d7a2a"], showers: ["showers", "#9a6a00"], storm: ["storm", "#a3271e"], calm: ["calm", "#57534b"] };
+
+/** A shields-style badge with the latest edition's CI forecast. */
+export function badge(e: Edition | null): string {
+  const wx = e ? weatherOf(e.facts.ci) : "calm";
+  const [word, colour] = BADGE[wx];
+  const rate = e && e.facts.ci.passRate !== null ? ` ${Math.round(e.facts.ci.passRate * 100)}%` : "";
+  const right = e ? `${word}${rate}` : "no edition yet";
+  const lw = 78, rw = Math.round(right.length * 6.6) + 14;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${lw + rw}" height="20" role="img" aria-label="CI weather: ${esc(right)}"><title>CI weather: ${esc(right)}</title>
+<rect width="${lw}" height="20" fill="#1d1b18"/><rect x="${lw}" width="${rw}" height="20" fill="${colour}"/>
+<g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle"><text x="${lw / 2}" y="14">CI weather</text><text x="${lw + rw / 2}" y="14">${esc(right)}</text></g></svg>`;
 }
