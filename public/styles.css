@@ -44,7 +44,7 @@ strong { font-weight: 600; }
 
 .nameplate {
   display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr) 12rem;
+  grid-template-columns: 11rem minmax(0, 1fr) 11rem;
   align-items: center;
   gap: 1.5rem;
   padding-bottom: 0.9rem;
@@ -56,7 +56,7 @@ strong { font-weight: 600; }
   display: block;
   font-family: var(--serif);
   font-weight: 800;
-  font-size: clamp(2.4rem, 6.3vw, 5rem);
+  font-size: clamp(2.2rem, 5.4vw, 4.4rem);
   line-height: 0.95;
   letter-spacing: -0.035em;
   text-decoration: none;
@@ -324,6 +324,8 @@ main .pitch-head { border-top: 0; margin-bottom: 0; }
 .issues .muted { margin-left: 14rem; }
 mark { background: color-mix(in srgb, var(--spot) 22%, transparent); color: inherit; padding: 0 0.1em; }
 .empty { margin: 2rem 0; }
+
+@media (min-width: 54.01rem) { .title { white-space: nowrap; } }
 
 /* ---------- small screens ---------- */
 
