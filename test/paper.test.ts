@@ -6,7 +6,7 @@ import { getDatabase } from "@netlify/database";
 import { NetlifyDB } from "@netlify/database-dev";
 import { printEdition } from "../src/edition.ts";
 import { type Raw, newsCount, shapeFacts, weatherOf } from "../src/facts.ts";
-import { type Ask, ground, pickModel, wireCopy, writeEdition } from "../src/newsroom.ts";
+import { type Ask, answerLetter, ground, pickModel, wireCopy, writeEdition } from "../src/newsroom.ts";
 import { badge, editionBody, markdown, spark, weekBody } from "../src/render.ts";
 import { makeStore } from "../src/store.ts";
 import { esc, parseRepo, safeUrl } from "../src/util.ts";
@@ -65,6 +65,25 @@ test("newsroom: a desk can only print stories about facts that exist", () => {
   assert.deepEqual(page.stories?.map((s) => s.ref), ["pr:11"]); // pr:999 is not in the facts
   assert.throws(() => ground("front", { lead: { ref: "pr:404", headline: "x", paragraphs: ["y"] } }, f));
   assert.deepEqual(ground("bulletin", { classifieds: [{ ref: "pr:10", text: "not waiting" }, { ref: "pr:7", text: "ok" }] }, f).classifieds, [{ ref: "pr:7", text: "ok" }]);
+});
+
+test("letters: answered from the facts by the first desk that can, null when nobody can", async () => {
+  const f = shapeFacts(raw(), from, now);
+  const catalogue = { anthropic: { "claude-haiku-5-5": { input: 0.1, output: 0.5 } }, openai: {}, gemini: { "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 } } };
+  const seen: string[] = [];
+  const ask: Ask = async (provider, _model, system, user) => {
+    seen.push(provider);
+    if (provider === "gemini") return { text: "", tokensIn: 5, tokensOut: 0 }; // an empty reply is not an answer
+    assert.match(system, /ONLY the facts/);
+    assert.ok(user.includes('"What merged?"'));
+    return { text: '{"answer":"  Deploy previews   merged. "}', tokensIn: 2000, tokensOut: 100 };
+  };
+  const reply = await answerLetter(f, "What merged?", ask, () => true, catalogue);
+  assert.deepEqual(seen, ["gemini", "anthropic"]);
+  assert.equal(reply?.answer, "Deploy previews merged.");
+  assert.equal(reply?.provider, "anthropic");
+  assert.ok(Math.abs(reply!.costUsd - (2000 * 0.1 + 100 * 0.5) / 1e6) < 1e-12);
+  assert.equal(await answerLetter(f, "What merged?", ask, () => false, catalogue), null);
 });
 
 test("newsroom: another provider covers a failed desk, and wire copy runs if nobody files", async () => {
@@ -159,6 +178,20 @@ test("archive: one edition per desk per day, numbered, searchable, and never pri
   assert.match(badge(null), /no edition yet/);
   assert.equal(spark([1], "x"), ""); // one point is not a trend
   assert.match(spark([1, null, 3], "x"), /<polyline points="2.0,18.0 98.0,2.0"/);
+
+  // Clippings count up per story and surface on the week's wall.
+  assert.equal(await db.clip(second.id, "pr:10", "feat: add deploy previews", "https://github.com/acme/cli/pull/10"), 1);
+  assert.equal(await db.clip(second.id, "pr:10", "feat: add deploy previews", "https://github.com/acme/cli/pull/10"), 2);
+  assert.equal((await db.clips(second.id)).get("pr:10"), 2);
+  assert.deepEqual((await db.wall(desk.id, "2026-12-13")).map((c) => [c.ref, c.clips, c.date]), [["pr:10", 2, "2026-12-13"]]);
+
+  // Letters are kept with their edition and shown on its page.
+  await db.letter(second.id, "What merged?", "Deploy previews <b>merged</b>.", "anthropic", "claude-haiku-5-5", 0.00025);
+  const letters = await db.letters(second.id);
+  assert.equal(letters.length, 1);
+  const withLetters = editionBody(desk, second, { prev: null, next: null }, true, [], "", new Map(), letters);
+  assert.ok(withLetters.includes("Deploy previews &lt;b&gt;merged&lt;/b&gt;."));
+  assert.ok(withLetters.includes('id="letter-form"'));
 
   // An edition that already exists is served from the archive: no GitHub call, no model call.
   const ask: Ask = async () => { throw new Error("the press must not run"); };

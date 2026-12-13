@@ -66,3 +66,6 @@ export const fmtCredits = (usd: number): string => {
   const c = credits(usd);
   return c === 0 ? "0" : c < 0.01 ? "<0.01" : c.toFixed(2);
 };
+
+/** Each answered letter costs credits; five is a full letters page. */
+export const LETTERS_PER_EDITION = 5;

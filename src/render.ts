@@ -1,8 +1,8 @@
 // Every page is a server-rendered HTML string. All dynamic text passes through esc(); all links through safeUrl().
 import { type Facts, type Item, type Weather, refIndex, weatherOf } from "./facts.ts";
 import type { Byline, Copy, Entry } from "./newsroom.ts";
-import type { Desk, Edition, EditionCard, TrendPoint, WeekDay } from "./store.ts";
-import { esc, fmtCredits, longDate, safeUrl, shortDate } from "./util.ts";
+import type { Clipping, Desk, Letter, Edition, EditionCard, TrendPoint, WeekDay } from "./store.ts";
+import { LETTERS_PER_EDITION, esc, fmtCredits, longDate, safeUrl, shortDate } from "./util.ts";
 
 const SITE = "The Morning Merge";
 const MOTTO = "What landed while you slept";
@@ -78,6 +78,10 @@ const itemLabel = (i: Item): string =>
 const sourceLine = (i: Item): string =>
   `<p class="source"><a href="${esc(safeUrl(i.url))}">${esc(itemLabel(i))}</a> by @${esc(i.author)}: ${esc(i.title)}</p>`;
 
+/** A reader's "this one matters" mark on a story. The count is the whole record. */
+const clipButton = (i: Item, clips: Map<string, number>): string =>
+  `<p class="clipline"><button type="button" class="clip" data-clip="${esc(i.ref)}">Clip this story</button> <span class="clipcount" data-count="${clips.get(i.ref) ?? 0}">${clips.get(i.ref) ? `Clipped ${plural(clips.get(i.ref)!, "time")}` : ""}</span></p>`;
+
 const delta = (d: number | undefined): string =>
   d === undefined ? "" : d === 0 ? `<span class="delta" title="No change since the previous edition">=</span>` : `<span class="delta ${d > 0 ? "up" : "down"}" title="Since the previous edition">${d > 0 ? "▲" : "▼"} ${n(Math.abs(d))}</span>`;
 
@@ -136,7 +140,7 @@ function colophon(press: Byline[], cost: number): string {
 </section>`;
 }
 
-export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; next: string | null }, isToday: boolean, trend: TrendPoint[] = [], origin = ""): string {
+export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; next: string | null }, isToday: boolean, trend: TrendPoint[] = [], origin = "", clips: Map<string, number> = new Map(), letters: Letter[] = []): string {
   const f: Facts = e.facts, c: Copy = e.copy;
   const index = refIndex(f);
   const base = `/${desk.owner}/${desk.repo}`;
@@ -154,6 +158,7 @@ export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; 
       ${c.lead.paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}
     </div>
     ${sourceLine(lead)}
+    ${clipButton(lead, clips)}
     ${lead.size ? `<p class="size"><span class="add">+${n(lead.size.additions)}</span> <span class="del">−${n(lead.size.deletions)}</span> across ${plural(lead.size.files, "file")}${lead.comments ? `, ${plural(lead.comments, "comment")}` : ""}</p>` : ""}
   </article>`
     : `<article class="lead quiet">
@@ -182,7 +187,7 @@ export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; 
     ? `<section class="staff"><h2>Who filed commits</h2><ul>${f.commits.authors.map((a) => `<li>${avatar(a.avatar, 28)}<span>@${esc(a.login)}</span><b>${n(a.count)}</b></li>`).join("")}</ul></section>`
     : "";
 
-  const stories = c.stories.map((s) => { const i = index.get(s.ref); return i ? `<article class="story"><h3>${esc(s.headline)}</h3><p>${esc(s.body)}</p>${sourceLine(i)}</article>` : ""; }).join("");
+  const stories = c.stories.map((s) => { const i = index.get(s.ref); return i ? `<article class="story"><h3>${esc(s.headline)}</h3><p>${esc(s.body)}</p>${sourceLine(i)}${clipButton(i, clips)}</article>` : ""; }).join("");
 
   const shipping = column("Shipping news", "shipping", c.shipping, index, (en, i) => `<article class="ship"><h3><a href="${esc(safeUrl(i.url))}">${esc(i.title)}</a></h3><p>${esc(en.text)}</p></article>`);
 
@@ -213,7 +218,7 @@ export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; 
   <span>No. ${e.issue_no}</span>
 </div>
 <p class="period">${esc(period)}${isToday ? "" : `. <a href="${base}">Read today's edition</a>`}</p>
-<main id="content">
+<main id="content" data-edition="${esc(desk.owner)}/${esc(desk.repo)}" data-date="${e.edition_date}">
   <div class="front">
     ${leadHtml}
     <aside class="rail">${weatherBox}${ticker}${almanac(trend)}${desk_staff}</aside>
@@ -232,6 +237,11 @@ export function editionBody(desk: Desk, e: Edition, nav: { prev: string | null; 
   <a href="${base}/${e.edition_date}.json">JSON</a>
   ${nav.next ? `<a rel="next" href="${base}/${nav.next}">Next edition, ${esc(shortDate(nav.next))}</a>` : "<span></span>"}
 </nav>
+<section class="letters" aria-labelledby="letters-h">
+  <h2 id="letters-h">Letters to the editor</h2>
+  <dl id="letters-list">${letters.map((l) => `<dt>${esc(l.question)}</dt><dd>${esc(l.answer)}<small>Answered by ${esc(l.model)}, from this edition's facts only</small></dd>`).join("")}</dl>
+  ${letters.length >= LETTERS_PER_EDITION ? `<p class="muted">This edition's letters page is full.</p>` : `<form id="letter-form"><label for="letter-q">Ask the newsroom about this edition</label><input id="letter-q" name="question" required minlength="8" maxlength="200" placeholder="Which merge touched the most files?" autocomplete="off"><button type="submit">Send letter</button></form><p class="status" id="letter-status" role="status"></p>`}
+</section>
 <section class="badge-offer">
   <h2>Put the forecast in your README</h2>
   <p><img src="${base}/badge.svg" alt="CI weather badge for ${esc(desk.owner)}/${esc(desk.repo)}" height="20"> updates with every edition and links your team to the paper.</p>
@@ -241,7 +251,7 @@ ${colophon(e.press, e.cost_usd)}
 ${footer()}`;
 }
 
-const footer = () => `<footer class="foot"><p><a href="/">${SITE}</a> is printed on Netlify: prose through AI Gateway, archive in Netlify Database. It reads only public GitHub data and stores no reader information.</p></footer>`;
+const footer = () => `<footer class="foot"><p><a href="/">${SITE}</a> is printed on Netlify: prose through AI Gateway, archive in Netlify Database. It reads only public GitHub data. No accounts and no cookies: a clipping is stored as an anonymous count, a letter you send is published with its edition, and your browser alone remembers which stories you clipped.</p></footer>`;
 
 // ---------- printing (no edition yet today) ----------
 
@@ -375,7 +385,7 @@ ${c.editorial ? `\n## Opinion: ${c.editorial.headline}\n\n${c.editorial.body}\n`
 
 // ---------- the week in review ----------
 
-export function weekBody(desk: Desk, upTo: string, week: { days: WeekDay[]; people: { login: string; commits: number }[] }): string {
+export function weekBody(desk: Desk, upTo: string, week: { days: WeekDay[]; people: { login: string; commits: number }[] }, wall: Clipping[] = []): string {
   const base = `/${desk.owner}/${desk.repo}`;
   const sum = (pick: (d: WeekDay) => number) => week.days.reduce((total, d) => total + (pick(d) || 0), 0);
   const passed = sum((d) => d.passed), failed = sum((d) => d.failed);
@@ -397,6 +407,7 @@ export function weekBody(desk: Desk, upTo: string, week: { days: WeekDay[]; peop
       <tr><th scope="row">Merges, day by day</th><td>${spark(chronological.map((d) => d.merged), "Merges per day this week") || "one edition so far"}</td></tr></table></section>
     <section><h2>Who filed the most commits</h2>${week.people.length ? `<ol class="people">${week.people.map((p) => `<li><span>@${esc(p.login)}</span><b>${n(p.commits)}</b></li>`).join("")}</ol>` : `<p>No commits this week.</p>`}</section>
   </div>
+  ${wall.length ? `<h2>On the newsroom wall: most clipped by readers</h2><ol class="issues">${wall.map((c) => `<li><a href="${esc(safeUrl(c.url))}"><span class="when">${plural(c.clips, "clipping")}</span><span class="what">${esc(c.title)}</span></a><span class="muted">From the <a href="${base}/${c.date}">${esc(shortDate(c.date))} edition</a></span></li>`).join("")}</ol>` : ""}
   <h2>Front pages this week</h2>
   <ol class="issues">${week.days.map((d) => `<li><a href="${base}/${d.date}"><span class="when">${esc(longDate(d.date))}</span><span class="what">${esc(d.headline)}</span></a>${d.deck ? `<p class="excerpt">${esc(d.deck)}</p>` : ""}<span class="muted">${plural(d.merged, "merge")}, ${plural(d.commits, "commit")}</span></li>`).join("")}</ol>`
     : `<p class="empty">No editions were printed in the seven days to ${esc(longDate(upTo))}.</p>`}

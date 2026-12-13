@@ -45,8 +45,8 @@ export default async (req: Request, context: Context) => {
     if (!third) {
       const edition = desk && (await db.edition(desk.id, today));
       if (desk && edition) {
-        const [nav, trend] = await Promise.all([db.neighbours(desk.id, today), db.trend(desk.id, today)]);
-        return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `Today's edition for ${desk.owner}/${desk.repo}.`, path: `/${desk.owner}/${desk.repo}`, origin, feed: `/${desk.owner}/${desk.repo}/feed.xml`, body: editionBody(desk, edition, nav, true, trend, origin) }), 200, 120);
+        const [nav, trend, clips, letters] = await Promise.all([db.neighbours(desk.id, today), db.trend(desk.id, today), db.clips(edition.id), db.letters(edition.id)]);
+        return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `Today's edition for ${desk.owner}/${desk.repo}.`, path: `/${desk.owner}/${desk.repo}`, origin, feed: `/${desk.owner}/${desk.repo}/feed.xml`, body: editionBody(desk, edition, nav, true, trend, origin, clips, letters) }), 200, 120);
       }
       // No edition yet today: this page asks the press to print one, then reloads.
       const latest = desk && (await db.latest(desk.id));
@@ -68,8 +68,8 @@ export default async (req: Request, context: Context) => {
     }
 
     if (third === "week") {
-      const week = await db.week(desk.id, today);
-      return html(page({ title: `The week at ${desk.owner}/${desk.repo} | The Morning Merge`, description: `Seven days of ${desk.owner}/${desk.repo}, added up from the archive.`, path: `${base}/week`, origin, body: weekBody(desk, today, week) }), 200, 300);
+      const [week, wall] = await Promise.all([db.week(desk.id, today), db.wall(desk.id, today)]);
+      return html(page({ title: `The week at ${desk.owner}/${desk.repo} | The Morning Merge`, description: `Seven days of ${desk.owner}/${desk.repo}, added up from the archive.`, path: `${base}/week`, origin, body: weekBody(desk, today, week, wall) }), 200, 300);
     }
 
     if (third === "feed.xml") {
@@ -84,8 +84,8 @@ export default async (req: Request, context: Context) => {
     if (!edition) return notFound("No edition that day", `Nothing was printed for ${desk.owner}/${desk.repo} on ${date}.`);
     if (wantsMarkdown) return new Response(markdown(desk, edition), { headers: { "content-type": "text/markdown; charset=utf-8", "netlify-cdn-cache-control": "public, s-maxage=600" } });
     if (wantsJson) return Response.json({ repository: `${desk.owner}/${desk.repo}`, date: edition.edition_date, issue: edition.issue_no, headline: edition.headline, copy: edition.copy, facts: edition.facts, press: edition.press, costUsd: edition.cost_usd }, { headers: { "netlify-cdn-cache-control": "public, s-maxage=600" } });
-    const [nav, trend] = await Promise.all([db.neighbours(desk.id, date), db.trend(desk.id, date)]);
-    return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `The ${date} edition for ${desk.owner}/${desk.repo}.`, path: `${base}/${date}`, origin, feed: `${base}/feed.xml`, body: editionBody(desk, edition, nav, date === today, trend, origin) }), 200, 600);
+    const [nav, trend, clips, letters] = await Promise.all([db.neighbours(desk.id, date), db.trend(desk.id, date), db.clips(edition.id), db.letters(edition.id)]);
+    return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `The ${date} edition for ${desk.owner}/${desk.repo}.`, path: `${base}/${date}`, origin, feed: `${base}/feed.xml`, body: editionBody(desk, edition, nav, date === today, trend, origin, clips, letters) }), 200, 600);
   } catch (error) {
     console.error("[pages]", error);
     return html(page({ title: "The press jammed | The Morning Merge", description: "Something went wrong.", path: url.pathname, origin, noindex: true, body: messageBody("The press jammed", "The archive could not be read just now. Reload in a moment.") }), 500);

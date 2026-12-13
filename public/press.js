@@ -19,6 +19,59 @@
     if (link) location.href = link.href;
   });
 
+  // Clipping a story: one click, one count. The browser remembers what it clipped so nobody counts twice by accident.
+  const paper = document.querySelector("[data-edition]");
+  if (paper) {
+    const key = "clipped:" + paper.dataset.edition + ":" + paper.dataset.date;
+    let mine = [];
+    try { mine = JSON.parse(localStorage.getItem(key) || "[]"); } catch {}
+    const settle = (button, count) => {
+      button.disabled = true;
+      button.textContent = "Clipped";
+      if (count) button.parentElement.querySelector(".clipcount").textContent = "Clipped " + count + (count === 1 ? " time" : " times");
+    };
+    paper.querySelectorAll("button[data-clip]").forEach((button) => {
+      if (mine.includes(button.dataset.clip)) settle(button);
+      button.addEventListener("click", () => {
+        button.disabled = true;
+        fetch("/api/clip", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo: paper.dataset.edition, date: paper.dataset.date, ref: button.dataset.clip }) })
+          .then((res) => (res.ok ? res.json() : Promise.reject()))
+          .then((data) => {
+            mine.push(button.dataset.clip);
+            try { localStorage.setItem(key, JSON.stringify(mine)); } catch {}
+            settle(button, data.clips);
+          })
+          .catch(() => { button.disabled = false; button.textContent = "Could not clip. Try again"; });
+      });
+    });
+  }
+
+  // Letters to the editor: the answer is added to the page as soon as the newsroom replies.
+  const letterForm = document.getElementById("letter-form");
+  if (letterForm && paper) {
+    const status = document.getElementById("letter-status");
+    letterForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const button = letterForm.querySelector("button");
+      button.disabled = true;
+      status.textContent = "The letters desk is reading your question.";
+      fetch("/api/letter", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo: paper.dataset.edition, date: paper.dataset.date, question: letterForm.question.value }) })
+        .then((res) => res.json().catch(() => ({})).then((data) => (res.ok ? data : Promise.reject(data))))
+        .then((data) => {
+          const dt = document.createElement("dt"), dd = document.createElement("dd"), small = document.createElement("small");
+          dt.textContent = data.question;
+          dd.textContent = data.answer;
+          small.textContent = "Answered by " + data.model + ", from this edition's facts only";
+          dd.append(small);
+          document.getElementById("letters-list").append(dt, dd);
+          letterForm.reset();
+          status.textContent = "Printed.";
+        })
+        .catch((data) => { status.textContent = (data && data.error) || "The letter was lost in the post. Try again."; })
+        .finally(() => { button.disabled = false; });
+    });
+  }
+
   const room = document.querySelector("[data-print]");
   if (!room) return;
   const status = room.querySelector(".status");

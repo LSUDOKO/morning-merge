@@ -23,6 +23,10 @@ export interface EditionCard { owner: string; repo: string; avatar_url: string |
 export interface TrendPoint { date: string; merged: number; commits: number; open: number; stars: number; pass: number | null }
 export interface WeekDay { date: string; headline: string; deck: string | null; merged: number; opened: number; fixed: number; commits: number; passed: number; failed: number }
 
+export interface Clipping { ref: string; title: string; url: string; clips: number; date: string }
+
+export interface Letter { question: string; answer: string; provider: string; model: string }
+
 type Sql = ReturnType<typeof getDatabase>["sql"];
 
 const EDITION_COLUMNS = `id, desk_id, to_char(edition_date, 'YYYY-MM-DD') AS edition_date, issue_no, headline, facts, copy, press, cost_usd::float8 AS cost_usd, printed_at`;
@@ -138,6 +142,36 @@ export function makeStore(sql: Sql) {
           AND (facts->'window'->>'slow')::boolean IS NOT TRUE
         GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
       return { days, people };
+    },
+
+    /** Adds one clipping to a story and returns the new total. */
+    async clip(editionId: number, ref: string, title: string, url: string): Promise<number> {
+      const [row] = await sql<{ clips: number }>`
+        INSERT INTO clippings (edition_id, ref, title, url, clips) VALUES (${editionId}, ${ref}, ${title}, ${url}, 1)
+        ON CONFLICT (edition_id, ref) DO UPDATE SET clips = clippings.clips + 1 RETURNING clips`;
+      return row?.clips ?? 0;
+    },
+
+    async clips(editionId: number): Promise<Map<string, number>> {
+      const rows = await sql<{ ref: string; clips: number }>`SELECT ref, clips FROM clippings WHERE edition_id = ${editionId}`;
+      return new Map(rows.map((r) => [r.ref, r.clips]));
+    },
+
+    /** The most clipped stories of the seven days ending on a date. */
+    async wall(deskId: number, upTo: string): Promise<Clipping[]> {
+      return sql<Clipping>`
+        SELECT c.ref, c.title, c.url, c.clips, to_char(e.edition_date, 'YYYY-MM-DD') AS date
+        FROM clippings c JOIN editions e ON e.id = c.edition_id
+        WHERE e.desk_id = ${deskId} AND e.edition_date <= ${upTo} AND e.edition_date > ${upTo}::date - 7
+        ORDER BY c.clips DESC, e.edition_date DESC LIMIT 8`;
+    },
+
+    async letter(editionId: number, question: string, answer: string, provider: string, model: string, costUsd: number): Promise<void> {
+      await sql`INSERT INTO letters (edition_id, question, answer, provider, model, cost_usd) VALUES (${editionId}, ${question}, ${answer}, ${provider}, ${model}, ${costUsd})`;
+    },
+
+    async letters(editionId: number): Promise<Letter[]> {
+      return sql<Letter>`SELECT question, answer, provider, model FROM letters WHERE edition_id = ${editionId} ORDER BY asked_at`;
     },
 
     /** Desks that were read this week and have no edition for the given day yet: the morning delivery round. */
