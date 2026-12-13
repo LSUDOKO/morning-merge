@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Morning Merge: architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,800;1,6..72,400&family=Chivo:wght@400;700;800&family=Chivo+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #e7e4db;
+      --color-ink:    #1d1b18;
+      --color-muted:  #57534b;
+      --color-accent: #5b2bb5;
+      --font-sans:  'Chivo', 'Helvetica Neue', Arial, sans-serif;
+      --font-serif: 'Newsreader', Georgia, serif;
+      --font-mono:  'Chivo Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    .name { font-family: var(--font-sans); font-weight: 700; font-size: 14px; fill: #1d1b18; }
+    .sub { font-family: var(--font-mono); font-size: 10px; fill: #57534b; }
+    .lbl { font-family: var(--font-mono); font-size: 9px; font-weight: 500; letter-spacing: 0.08em; fill: #57534b; }
+    .callout { font-family: var(--font-serif); font-style: italic; font-size: 14px; fill: #1d1b18; }
+    .legend { font-family: var(--font-sans); font-size: 10px; fill: #57534b; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>How an edition gets printed</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 528" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
+        <title id="architecture-title">The Morning Merge: how an edition gets printed</title>
+        <desc id="architecture-desc">A reader's request reaches Netlify Functions, which fetch facts from the GitHub API, send one brief to each of three model providers through Netlify AI Gateway, and store the finished edition in Netlify Database.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#57534b"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5b2bb5"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#e7e4db"/>
+
+        <!-- zone: Netlify AI Gateway -->
+        <rect x="624" y="136" width="312" height="220" rx="8" fill="rgba(29,27,24,0.02)" stroke="#5b2bb5" stroke-width="1" stroke-dasharray="5,4"/>
+        <rect x="708" y="129" width="144" height="14" rx="2" fill="#e7e4db"/>
+        <text x="780" y="140" text-anchor="middle" class="lbl" fill="#5b2bb5" style="fill:#5b2bb5">NETLIFY AI GATEWAY</text>
+
+        <!-- arrows -->
+        <line x1="240" y1="256" x2="296" y2="256" stroke="#57534b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 496,220 H 532 Q 540,220 540,212 V 84 Q 540,76 548,76 H 640" fill="none" stroke="#57534b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 496,238 H 548 Q 556,238 556,230 V 204 Q 556,196 564,196 H 640" fill="none" stroke="#57534b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="496" y1="256" x2="640" y2="256" stroke="#57534b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 496,274 H 548 Q 556,274 556,282 V 308 Q 556,316 564,316 H 640" fill="none" stroke="#57534b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 496,292 H 532 Q 540,292 540,300 V 416 Q 540,424 548,424 H 640" fill="none" stroke="#5b2bb5" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- arrow labels -->
+        <rect x="252" y="236" width="32" height="14" rx="2" fill="#e7e4db"/>
+        <text x="268" y="246" text-anchor="middle" class="lbl">HTTPS</text>
+        <rect x="548" y="120" width="40" height="14" rx="2" fill="#e7e4db"/>
+        <text x="568" y="130" text-anchor="middle" class="lbl">FACTS</text>
+        <rect x="548" y="368" width="72" height="14" rx="2" fill="#e7e4db"/>
+        <text x="584" y="378" text-anchor="middle" class="lbl">READ, WRITE</text>
+
+        <!-- nodes -->
+        <rect x="40" y="220" width="200" height="72" rx="6" fill="#f3f0e8" stroke="#1d1b18" stroke-width="1"/>
+        <text x="56" y="244" class="name">Reader</text>
+        <text x="56" y="262" class="sub">edition, archive, week, badge</text>
+        <text x="56" y="277" class="sub">RSS, Markdown, JSON</text>
+
+        <rect x="296" y="204" width="200" height="104" rx="6" fill="#f3f0e8" stroke="#1d1b18" stroke-width="1.4"/>
+        <text x="312" y="238" class="name">Netlify Functions</text>
+        <text x="312" y="258" class="sub">pages, print, clip, letter</text>
+        <text x="312" y="273" class="sub">delivery, daily 05:30 UTC</text>
+        <text x="312" y="291" class="sub">HTML rendered on the server</text>
+
+        <rect x="640" y="48" width="280" height="56" rx="6" fill="#f3f0e8" stroke="#1d1b18" stroke-width="1"/>
+        <text x="656" y="72" class="name">GitHub REST API</text>
+        <text x="656" y="90" class="sub">pulls, issues, commits, CI runs, releases</text>
+
+        <rect x="640" y="172" width="280" height="48" rx="6" fill="#f3f0e8" stroke="#1d1b18" stroke-width="1"/>
+        <text x="656" y="193" class="name">Front page desk</text>
+        <text x="656" y="209" class="sub">Anthropic: lead, stories, releases</text>
+
+        <rect x="640" y="232" width="280" height="48" rx="6" fill="#f3f0e8" stroke="#1d1b18" stroke-width="1"/>
+        <text x="656" y="253" class="name">Bulletin desk</text>
+        <text x="656" y="269" class="sub">OpenAI: want-ads, notices, obituaries</text>
+
+        <rect x="640" y="292" width="280" height="48" rx="6" fill="#f3f0e8" stroke="#1d1b18" stroke-width="1"/>
+        <text x="656" y="313" class="name">Weather and opinion desk</text>
+        <text x="656" y="329" class="sub">Gemini: CI forecast, editorial</text>
+
+        <rect x="640" y="388" width="280" height="72" rx="6" fill="#dcd4ec" stroke="#5b2bb5" stroke-width="1.4"/>
+        <text x="656" y="412" class="name">Netlify Database</text>
+        <text x="656" y="430" class="sub">Postgres, one edition per desk per day</text>
+        <text x="656" y="445" class="sub">desks, editions, clippings, letters</text>
+
+        <!-- callout -->
+        <text x="40" y="364" class="callout">If a provider is down, the next one covers its desk.</text>
+        <text x="40" y="384" class="callout">If nobody files, the facts run as plain wire copy.</text>
+        <text x="40" y="412" class="callout">Every later reader gets the stored edition: no second model call.</text>
+
+        <!-- legend -->
+        <line x1="40" y1="484" x2="920" y2="484" stroke="rgba(29,27,24,0.25)" stroke-width="1"/>
+        <line x1="40" y1="504" x2="72" y2="504" stroke="#57534b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="80" y="508" class="legend">request</text>
+        <rect x="152" y="497" width="20" height="14" rx="3" fill="#dcd4ec" stroke="#5b2bb5" stroke-width="1.2"/>
+        <text x="180" y="508" class="legend">the archive, written once and read ever after</text>
+        <rect x="440" y="497" width="20" height="14" rx="3" fill="none" stroke="#5b2bb5" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="468" y="508" class="legend">three providers behind one gateway, no API keys</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

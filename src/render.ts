@@ -410,7 +410,7 @@ export function weekBody(desk: Desk, upTo: string, week: { days: WeekDay[]; peop
   ${wall.length ? `<h2>On the newsroom wall: most clipped by readers</h2><ol class="issues">${wall.map((c) => `<li><a href="${esc(safeUrl(c.url))}"><span class="when">${plural(c.clips, "clipping")}</span><span class="what">${esc(c.title)}</span></a><span class="muted">From the <a href="${base}/${c.date}">${esc(shortDate(c.date))} edition</a></span></li>`).join("")}</ol>` : ""}
   <h2>Front pages this week</h2>
   <ol class="issues">${week.days.map((d) => `<li><a href="${base}/${d.date}"><span class="when">${esc(longDate(d.date))}</span><span class="what">${esc(d.headline)}</span></a>${d.deck ? `<p class="excerpt">${esc(d.deck)}</p>` : ""}<span class="muted">${plural(d.merged, "merge")}, ${plural(d.commits, "commit")}</span></li>`).join("")}</ol>`
-    : `<p class="empty">No editions were printed in the seven days to ${esc(longDate(upTo))}.</p>`}
+    : `<p class="empty">No daily editions in the seven days to ${esc(longDate(upTo))} yet. A first edition on a quiet repository covers a whole week on its own page, so it is not added up here; the review fills in from the second daily edition.</p>`}
   <p><a href="${base}">Today's edition</a></p>
 </main>
 ${footer()}`;

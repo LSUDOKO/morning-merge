@@ -9,7 +9,7 @@ import { type Raw, newsCount, shapeFacts, weatherOf } from "../src/facts.ts";
 import { type Ask, answerLetter, ground, pickModel, wireCopy, writeEdition } from "../src/newsroom.ts";
 import { badge, editionBody, markdown, spark, weekBody } from "../src/render.ts";
 import { makeStore } from "../src/store.ts";
-import { esc, isIsoDate, parseRepo, safeUrl } from "../src/util.ts";
+import { esc, isIsoDate, parseRepo, plain, safeUrl } from "../src/util.ts";
 
 const now = new Date("2026-12-13T08:00:00Z");
 const from = new Date("2026-12-12T08:00:00Z");
@@ -72,6 +72,7 @@ test("dates: only real calendar days pass", () => {
   assert.equal(isIsoDate("2026-02-31"), false); // JavaScript would roll this into March
   assert.equal(isIsoDate("0000-01-01"), false);
   assert.equal(isIsoDate("2026-1-1"), false);
+  assert.equal(plain("## Summary\nAdds **resume**.\n- one `flag`").replace(/\s+/g, " ").trim(), "Adds resume. one flag");
 });
 
 test("letters: answered from the facts by the first desk that can, null when nobody can", async () => {

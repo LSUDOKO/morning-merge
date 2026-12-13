@@ -108,7 +108,7 @@ export function makeStore(sql: Sql) {
 
     async circulation(): Promise<{ desks: number; editions: number; usd: number }> {
       const [row] = await sql<{ desks: number; editions: number; usd: number }>`
-        SELECT (SELECT COUNT(*)::int FROM desks) AS desks, COUNT(*)::int AS editions, COALESCE(SUM(cost_usd), 0)::float8 AS usd FROM editions`;
+        SELECT COUNT(DISTINCT desk_id)::int AS desks, COUNT(*)::int AS editions, COALESCE(SUM(cost_usd), 0)::float8 AS usd FROM editions`;
       return row ?? { desks: 0, editions: 0, usd: 0 };
     },
 

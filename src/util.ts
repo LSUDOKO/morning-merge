@@ -20,7 +20,8 @@ export const plain = (markdown: unknown): string =>
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/<[^>]+>/g, " ")
-    .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/^\s{0,3}#{1,6}\s.*$/gm, " ") // template headings ("## Summary") carry no news
+    .replace(/^\s{0,3}([-*+]|\d+\.)\s+/gm, "")
     .replace(/[*`~]+/g, "")
     .replace(/https?:\/\/\S+/g, " ");
 

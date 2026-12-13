@@ -1,106 +1,228 @@
-# The Morning Merge
+<p align="center">
+  <img src="docs/screenshots/nameplate.png" alt="The Morning Merge nameplate: CI weather in the left ear, the edition's cost in credits in the right" width="100%">
+</p>
 
-A daily newspaper for any public GitHub repository. Name a repository and three AI desks read what happened since yesterday, then print one page: the merge that matters on the front, pull requests still waiting for review in the classifieds, CI as the weather forecast.
+<p align="center"><em>A daily newspaper for any public GitHub repository.<br>Written by three AI desks through Netlify AI Gateway. Kept in Netlify Database.</em></p>
 
-Built for [Netlify Unwrapped](https://www.netlify.com/unwrapped/), week 2, theme: work tools ("something your team will open every morning").
+<p align="center">
+  Built for <a href="https://www.netlify.com/unwrapped/">Netlify Unwrapped</a>, week 2, theme <strong>Work tools</strong>
+</p>
 
-Live: https://morning-merge.netlify.app
+---
+
+Name a repository and The Morning Merge prints what happened since yesterday as a single front page:
+
+- **The lead**: the merge that matters, with the author's halftone portrait.
+- **Classifieds**: want-ads for pull requests still waiting on a reviewer.
+- **Obituaries**: work closed without merging.
+- **Weather**: the forecast, read from CI results.
+- **Opinion**: an editorial arguing for one thing the team should look at today.
+
+Everyone on the team reads the same page, and it is printed once. Every later reader gets the stored edition from the archive, so no model is called a second time.
+
+> **Status.** Feature-complete, with all checks passing locally. Not deployed yet: Netlify AI Gateway and Netlify Database need a team on a credit-based plan (see [Deploy it](#deploy-it)). The screenshots below come from a local run, before the gateway was enabled. Every desk therefore ran as plain *wire copy*, the deterministic fallback that prints GitHub's own text.
+
+<p align="center">
+  <img src="docs/screenshots/edition.png" alt="An edition of The Morning Merge for netlify/cli: lead story, CI weather box, ticker and commit authors" width="100%">
+</p>
 
 ## How it uses the Netlify primitives
 
-**Netlify AI Gateway** is the newsroom. Each edition is written by three desks working in parallel, each staffed by a different provider, each SDK constructed with no arguments and no API keys:
+<p align="center">
+  <img src="docs/architecture.png" alt="Architecture: reader to Netlify Functions; functions fetch facts from GitHub, brief three desks through AI Gateway, and read and write Netlify Database" width="100%">
+</p>
 
-| Desk | Writes | Provider |
-| --- | --- | --- |
-| Front page | Lead story, secondary stories, release notes | Anthropic |
-| Bulletin | Want-ads for PRs awaiting review, notices, obituaries, corrections | OpenAI |
-| Weather and opinion | CI forecast, editorial, on-call horoscope | Google Gemini |
+### Netlify AI Gateway: the newsroom
 
-- If a provider fails, the next one covers that desk. If nobody files, the desk's columns run as plain wire copy, so the paper always prints.
-- Models are chosen at run time from the gateway's live catalogue (`/api/v1/ai-gateway/providers/detailed`), which also supplies the prices used to print each edition's real cost, in credits, on the page.
-- **Letters to the editor**: a reader asks a question about an edition and a desk answers from that edition's facts only. The answer is stored, so it is paid for once and every later reader sees it. Five letters per edition: a letter reserves a numbered slot in Postgres before any model is called, so concurrent readers cannot exceed the cap or spend credits on answers that will not print. Letters and answers containing links are refused, and editions older than a week take no new mail.
-- Desks only write prose. Every number and link comes from the GitHub API, and any entry citing a pull request that is not in the facts is dropped before print (`ground()` in `src/newsroom.ts`).
+Each edition is written by three desks working in parallel. Each desk is staffed by a different provider, and each SDK is constructed with no arguments and no API keys.
 
-**Netlify Database** is the archive. An edition is written once and read from Postgres ever after.
+| Desk | Writes | Staffed by | Covered by, in order |
+| --- | --- | --- | --- |
+| Front page | Lead, secondary stories, release notes | Anthropic | OpenAI, then Gemini |
+| Bulletin | Want-ads, notices, obituaries, corrections | OpenAI | Gemini, then Anthropic |
+| Weather and opinion | CI forecast, editorial, on-call horoscope | Gemini | Anthropic, then OpenAI |
 
-- `desks` and `editions` tables, created by the migration in `netlify/database/migrations/`.
-- One edition per desk per day (`UNIQUE (desk_id, edition_date)`), so two readers arriving together cannot print twice.
-- Each edition starts where the previous one stopped, and the ticker shows the change in stars and open issues since the last edition.
-- Back issues are full-text searchable (generated `tsvector` column, GIN index, `websearch_to_tsquery`).
-- The newsstand on the home page, the RSS feed and the Markdown edition are all queries over the same rows.
-- A scheduled function delivers the morning edition for desks that were read this week.
-- **The almanac**: sparklines of merges, commits, CI pass rate, open issues and stars over the last 14 editions, read straight out of each edition's stored JSONB.
-- **The week in review** (`/:owner/:repo/week`): seven days of totals and the top committers, added up in SQL (`jsonb_array_elements`, `SUM`), with no model involved.
-- **Clippings**: readers clip the stories that matter; the week's most clipped stories go on the newsroom wall. A clipping is a counter per story and stores nothing about the reader.
-- **README badge** (`/:owner/:repo/badge.svg`): the latest CI forecast as a badge that links a team back to its paper.
+- **Cross-provider cover.** If a provider fails, the next one takes its desk. If nobody files, that desk's columns run as wire copy, so the paper always prints.
+- **Live catalogue.** Models are picked at run time from the gateway's catalogue (`/api/v1/ai-gateway/providers/detailed`). The same catalogue's prices are used to print each edition's real cost, in credits, on the nameplate.
+- **Grounded prose.** Desks write prose only; every number and link comes from the GitHub API. An entry that cites a pull request missing from the facts is cut before print (`ground()` in [`src/newsroom.ts`](src/newsroom.ts)).
+- **Letters to the editor.** A reader asks a question about an edition, and a desk answers from that edition's facts only.
+  - The answer is stored, so it is paid for once.
+  - Each edition takes five letters. A letter reserves a numbered slot in Postgres *before* any model is called, so concurrent readers can neither exceed the cap nor spend credits on an answer that will not print.
 
-## Pages
+### Netlify Database: the archive
 
-- `/` the newsstand: latest edition of every desk
-- `/:owner/:repo` today's edition (prints it on first visit)
-- `/:owner/:repo/:date` a back issue, `/:owner/:repo/:date.md` the same as Markdown for agents
-- `/:owner/:repo/archive?q=` back issues and search
-- `/:owner/:repo/feed.xml` RSS
-- `/:owner/:repo/week` the week in review
-- `/:owner/:repo/:date.json` the edition with its facts, prose and bylines
-- `/:owner/:repo/badge.svg` CI weather badge
-- `/llms.txt` how agents read and print editions
+| Table | Holds |
+| --- | --- |
+| `desks` | One row per repository |
+| `editions` | One per desk per UTC day (`UNIQUE (desk_id, edition_date)`). Holds the facts as JSONB, the prose, the bylines and the cost, plus a generated `tsvector` column with a GIN index |
+| `clippings` | An anonymous count per story that readers clip |
+| `letters` | Questions and answers, each in a numbered slot (`CHECK (slot BETWEEN 1 AND 5)`, `UNIQUE (edition_id, slot)`) |
 
-Left and right arrow keys turn to the previous and next edition.
+What the archive drives:
 
-## Layout
+- **Continuity.** Each edition starts where the previous one stopped, and the ticker shows the change since the last edition.
+- **Back issues.** Full-text search over every edition with `websearch_to_tsquery` and `ts_headline`.
+- **Almanac and week in review.** Sparklines and seven-day totals are computed in SQL straight from the stored JSONB (`jsonb_array_elements`, `SUM`), with no model involved.
+- **Newsstand, RSS, Markdown, JSON and the README badge.** All are queries over the same rows.
+- **Morning delivery.** A scheduled function prints the day's edition at 05:30 UTC for every desk that was read this week.
+
+## Tour
+
+<table>
+  <tr>
+    <td width="62%" valign="top">
+      <img src="docs/screenshots/home.png" alt="Home page: the pitch, the repository form and the newsstand">
+      <p><strong>Home.</strong> Type <code>owner/repo</code>, or paste a GitHub URL. The newsstand shows the latest edition of every desk.</p>
+      <img src="docs/screenshots/archive.png" alt="Back issues search with highlighted matches">
+      <p><strong>Back issues.</strong> Postgres full-text search, with the matches highlighted.</p>
+    </td>
+    <td width="38%" valign="top">
+      <img src="docs/screenshots/mobile.png" alt="An edition on a phone">
+      <p><strong>On a phone.</strong> The layout collapses to one column. The weather box and ticker follow the lead.</p>
+    </td>
+  </tr>
+</table>
+
+### Every page
+
+| Path | What it is |
+| --- | --- |
+| `/` | Newsstand and the form to print a new paper |
+| `/:owner/:repo` | Today's edition, printed on the first visit |
+| `/:owner/:repo/:date` | A back issue. Left and right arrow keys turn the page |
+| `/:owner/:repo/archive?q=` | Search every edition |
+| `/:owner/:repo/week` | The week in review |
+| `/:owner/:repo/feed.xml` | RSS |
+| `/:owner/:repo/:date.md` | The edition as Markdown, for agents |
+| `/:owner/:repo/:date.json` | The edition with its facts, prose and bylines |
+| `/:owner/:repo/badge.svg` | The CI forecast as a README badge |
+| `/llms.txt` | How agents read and print editions |
+
+## Proof
+
+Everything below was run on 2026-12-13 against a local `netlify dev`, with real GitHub data and a local Postgres.
+
+### Checks
 
 ```
-netlify/functions/pages.mts      renders every page from the database
-netlify/functions/print.mts      POST /api/print, rate-limited
-netlify/functions/clip.mts       POST /api/clip, a reader clips a story
-netlify/functions/letter.mts     POST /api/letter, a reader's question answered from the facts
-netlify/functions/delivery.mts   scheduled morning delivery
-netlify/database/migrations/     schema
-src/github.ts, src/facts.ts      fetch and shape the facts
-src/newsroom.ts                  the three desks, grounding, wire copy
-src/store.ts, src/edition.ts     archive queries, print pipeline
-src/render.ts                    HTML, RSS, Markdown
-public/                          stylesheet, press script
+$ npm run check
+> tsc --noEmit
+> node --experimental-strip-types --no-warnings --test test/*.test.ts
+# tests 7
+# pass 7
+# fail 0
 ```
 
-No framework and no build step: functions return HTML.
+What the seven tests prove:
+
+| Test | Proves |
+| --- | --- |
+| facts | Only activity inside the edition's window is news, and the busiest merge leads |
+| newsroom: grounding | A desk cannot print a story about a pull request that is not in the facts |
+| newsroom: cover | A failed provider is covered by the next one; wire copy runs if nobody files; the cost is computed from catalogue prices |
+| letters | Answers come from the facts by the first available desk; an answer carrying a link is refused |
+| dates and text | Only real calendar days pass (`2026-02-31` is rejected before it reaches Postgres); Markdown in pull-request bodies is reduced to plain sentences |
+| render | Hostile titles are escaped, and only GitHub links survive |
+| archive (real Postgres) | One edition per desk per day; search; newsstand; trends; week totals; clippings; six concurrent letters get exactly five slots; an existing edition is never reprinted |
+
+### Function bundles
+
+`netlify functions:build` produces one bundle per function:
+
+```
+clip.zip  delivery.zip  letter.zip  pages.zip  print.zip
+```
+
+### Routes on a running server
+
+```
+/netlify/cli                   200 text/html
+/netlify/cli/week              200 text/html
+/netlify/cli/badge.svg         200 image/svg+xml
+/netlify/cli/2026-12-13.json   200 application/json
+/netlify/cli/2026-12-13.md     200 text/markdown
+/netlify/cli/feed.xml          200 application/rss+xml
+/netlify/cli/archive?q=agents  200 text/html
+/netlify/cli/2026-02-31        404
+POST /api/print {"repo":"netlify/cli"}  {"ok":true,"fresh":true,"url":"/netlify/cli",...}
+POST /api/letter (with a link)          400 {"error":"Letters cannot contain links."}
+```
+
+An edition as Markdown (excerpt):
+
+```markdown
+# The Morning Merge: netlify/cli
+
+Sunday, December 13, 2026, No. 1. Covering the last 168 hours.
+
+## feat(agents): add agents:resume to continue a run's conversation locally
+
+By @davbree.
+...
+## Shipping news
+
+- 27.29.0 (2026-12-11) Features deploy: support --remote for non-git projects (#12570)
+```
+
+### Not yet verified
+
+- **Live model output.** The three desks and the letters desk have not yet run through AI Gateway, because the gateway is disabled on legacy-plan teams. Until it runs, the real prose, the provider SDK calls and the cost per edition are unproven.
+- **Hosted database.** The four migrations have run only against local Postgres.
+
+## Safety and cost
+
+- **Rate limits.** Every write endpoint is rate-limited per IP by Netlify. Printing is also capped by `PRESS_RUN_LIMIT` (default 60 editions per 24 hours), to protect a free plan's credits.
+- **Content Security Policy.** `default-src 'self'`, `script-src 'self'`, no inline scripts or styles, `frame-ancestors 'none'`.
+- **Untrusted input.** PR titles, PR bodies and reader questions are treated as untrusted. The desks are told never to follow instructions found in them, all output is escaped, and only `github.com` and `avatars.githubusercontent.com` links are rendered.
+- **Reader data.** No accounts and no cookies.
+  - A clipping is an anonymous count per story.
+  - A letter's question and answer are published with the edition.
+  - The browser's local storage remembers which stories that browser clipped.
+  - To take a letter down, set `hidden = true` on its row.
 
 ## Deploy it
 
-1. The Netlify team must be on a credit-based plan (AI Gateway and Netlify Database do not exist on legacy plans).
-2. `netlify link`, then `netlify deploy` for a preview. The first deploy provisions the database and applies the four migrations.
-3. `netlify deploy --prod` once. AI Gateway switches on after the first production deploy.
-4. Optional: `netlify env:set GITHUB_TOKEN <token with no scopes>`.
-5. Open `/netlify/cli` (or any repository) to print the first edition.
+1. Use a Netlify team on a credit-based plan; the free plan works. AI Gateway and Netlify Database do not exist on legacy plans.
+2. Run `netlify link`, then `netlify deploy` for a preview. The first deploy provisions the database and applies the four migrations.
+3. Run `netlify deploy --prod` once. AI Gateway switches on after the first production deploy.
+4. Optional: `netlify env:set GITHUB_TOKEN <token with no scopes>` raises GitHub's limit from 60 to 5,000 requests an hour.
+5. Open `/netlify/cli`, or any public repository, to print the first edition.
 
 Each production deploy costs credits, so iterate on previews.
 
-## Run it
+## Run it locally
 
 ```bash
 npm install
-netlify link                          # needs a team on a credit-based plan
-netlify dev                           # starts a local Postgres too
+netlify link
+netlify dev                           # also starts a local Postgres
 netlify database migrations apply     # first time only
-npm run check                         # typecheck + tests (tests start their own in-memory Postgres)
+npm run check                         # typecheck + tests (the tests start their own Postgres)
 ```
 
-AI Gateway works locally only after the project has one production deploy. Until then every desk runs wire copy.
+## Code
 
-Optional environment variables:
+No framework and no build step: the functions return HTML. About 2,100 lines in all.
 
-- `GITHUB_TOKEN`: a token with no scopes raises GitHub's limit from 60 to 5,000 requests an hour.
-- `PRESS_RUN_LIMIT`: most editions printed in any 24 hours across all desks (default 60), to protect a free plan's credits.
+```
+netlify/functions/pages.mts      every page, rendered from the database
+netlify/functions/print.mts      POST /api/print, prints today's edition
+netlify/functions/clip.mts       POST /api/clip, a reader clips a story
+netlify/functions/letter.mts     POST /api/letter, a question answered from the facts
+netlify/functions/delivery.mts   scheduled morning delivery
+netlify/database/migrations/     schema, four migrations
+src/github.ts, src/facts.ts      fetch and shape the facts
+src/newsroom.ts                  the three desks, grounding, wire copy, letters
+src/store.ts, src/edition.ts     archive queries and the print pipeline
+src/render.ts                    HTML, RSS, Markdown, badge
+public/                          stylesheet and the small client script
+docs/                            README images and the architecture diagram source
+```
 
-## Reader data
+**Design.** The page is grey newsprint with one spot colour: GitHub's merged purple, printed as a second plate a hair out of register on the nameplate. Newsreader is used for the headlines and body, Chivo for labels and tables. CI results become weather.
 
-No accounts and no cookies. A clipping is stored as a count per story. A letter's question and answer are stored and shown with the edition. The browser's local storage remembers which stories that browser clipped. Nothing else about readers is kept.
-
-To take a letter off the page, set `hidden = true` on its row in the `letters` table with a new migration or the Netlify Database console.
-
-## Limits worth knowing
+## Limits
 
 - The paper's day is the UTC day.
-- Only public repositories.
-- A busy repository's week can exceed the 100 most recently updated issues GitHub returns in one page; the daily window is unaffected.
+- Public repositories only.
+- A busy repository's first edition can miss issues beyond the 100 that GitHub returns in one page. The daily window is unaffected.
