@@ -117,6 +117,7 @@ This sheet maps the three official judging criteria to evidence you can verify y
 | Durable CDN cache + `stale-while-revalidate` + cache tags; `purgeCache` on print (desk + newsstand tags only) | [`pages.mts` headers](netlify/functions/pages.mts#L7-L20) · [`print.mts`](netlify/functions/print.mts#L15) |
 | Image CDN (`/.netlify/images`, remote avatars only via `[images]` regex) | [`render.ts` avatar()](src/render.ts#L72-L74) · [`netlify.toml`](netlify.toml#L15-L17) |
 | No-build static publish (`public/`) + function-rendered pages; header rules in `netlify.toml` | [`netlify.toml`](netlify.toml#L1-L13) |
+| **Netlify CLI end-to-end** — linked project (`status`), database provisioning + migrations (`database status`: 4 applied, 0 pending), local dev with Postgres (`dev`: all 5 functions loaded, localhost 200s), `functions:build` bundles, masked `env:list`, production deploys via `deploy --prod` (8 deploys listed, latest `ready` 14 Dec) | [CLI proof outputs in README](README.md#built-developed-and-deployed-with-the-netlify-cli) |
 
 ---
 
@@ -176,6 +177,23 @@ GET /.netlify/images?url=…avatars…&w=80&h=80   200 image/png
 | Bulletin | OpenAI | `gpt-6-luna` | 1,455 / 237 | $0.000264 |
 | Weather + opinion | Gemini | `gemini-3.1-flash-lite` | 590 / 225 | $0.000485 |
 | **Edition total** | | | | **$0.001264 ≈ 0.23 credits**, desks ran in parallel (≤4s) |
+
+**Netlify CLI (the project is linked, developed and deployed through it)** — `netlify-cli/27.29.0`:
+
+```
+$ netlify status            → project morning-merge, team LSUDOKO's team,
+                              https://morning-merge.netlify.app (auth in OS keychain)
+$ netlify database status   → 🟢 Database enabled · 🟢 Applied migrations (4) · Pending (0)
+$ netlify api listSiteDeploys → latest: 2026-12-14T13:09Z ready production
+                              "prod: delivery purge, contrast, og" (+7 earlier deploys)
+$ netlify functions:build --src netlify/functions
+                            → clip.zip · pages.zip · delivery.zip · letter.zip · print.zip
+$ netlify env:list          → GITHUB_TOKEN only, value masked ****** (never in repo)
+$ netlify dev --port 8899   → Local dev server ready · Loaded function ×5 ·
+                              GET / 200 · GET /netlify/cli 200 (localhost)
+```
+
+Full outputs (email redacted): [README — Built, developed and deployed with the Netlify CLI](README.md#built-developed-and-deployed-with-the-netlify-cli).
 
 **Cache + security headers** — `curl -sI https://morning-merge.netlify.app/withastro/astro`:
 

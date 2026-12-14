@@ -622,7 +622,84 @@ One edition ≈ **0.23 credits** (e.g. $0.001264 × 180 credits/$ — measured l
 
 ## Proof
 
-Everything in this section was verified on **14 December 2026**: tests re-run locally, production routes and headers curled live.
+Everything in this section was verified on **14 December 2026**: Netlify CLI commands run against the linked project, tests re-run locally, production routes and headers curled live. Account email and tokens are redacted in the excerpts below — the CLI itself never prints env values without an interactive prompt.
+
+### Built, developed and deployed with the Netlify CLI
+
+This project was not hand-wired to Netlify: it is linked, developed, built, migrated and deployed through the **Netlify CLI** (`netlify-cli/27.29.0`). Every step judges would expect is below, with the actual output from the linked `morning-merge` project.
+
+| CLI command (run 14 Dec 2026) | Proves | Result |
+| --- | --- | --- |
+| `netlify status` | Project is linked via CLI (`netlify link` + `netlify.toml`); signed in to team `LSUDOKO's team`; auth token stored in the OS keychain | Current project `morning-merge` · Project URL https://morning-merge.netlify.app · Admin https://app.netlify.com/projects/morning-merge |
+| `netlify database status` | Netlify Database is provisioned and the schema reached production through CLI-managed migrations | 🟢 Database enabled · 🟢 `@netlify/database` installed · **Applied migrations (4)**, pending (none) — see excerpt |
+| `netlify api listSiteDeploys` (site_id from `netlify status`) | Real production deploys shipped through the CLI today, latest one `ready` | 8 deploys listed; latest: `2026-12-14T13:09Z ready production "prod: delivery purge, contrast, og"`, preceded by `prod: broadsheet redesign`, `prod: haiku without thinking`, `prod: first live edition`, and a `deploy-preview "db enabled"` |
+| `netlify functions:build --src netlify/functions` | All five Functions v2 bundles build locally with the CLI | `clip.zip` 585K · `pages.zip` 597K · `delivery.zip`, `letter.zip`, `print.zip` 3.2M each (build artifacts cleaned up after capture; never committed) |
+| `netlify env:list` | Secrets are managed through the CLI, never in the repo | Exactly 1 project env var in dev context: `GITHUB_TOKEN` — value shown masked (`******`, scopes Builds/Functions/Runtime); CLI prompts before ever revealing values |
+| `netlify dev --port 8899` | Day-to-day development runs through the CLI: local Postgres, env injection, all functions loaded, pages served locally | `Local dev server ready: http://localhost:8899` · `Loaded function` clip/pages/delivery/letter/print · `GET / 200`, `GET /netlify/cli 200` from localhost — see excerpt |
+
+<details>
+<summary><strong>CLI output — <code>netlify status</code> + <code>netlify database status</code> (email redacted)</strong></summary>
+
+```
+$ netlify --version
+netlify-cli/27.29.0 linux-x64 node-v22.22.2
+
+$ netlify status
+Current Netlify User
+Name:  ARPIT SINGH
+Email: •••••••••••••• (redacted — auth token storage: operating system's keychain)
+Teams:
+  - LSUDOKO's team
+
+Netlify Project Info
+Current project:  morning-merge
+Netlify TOML:     /home/arpit/Desktop/morning-merge/netlify.toml
+Admin URL:        https://app.netlify.com/projects/morning-merge
+Project URL:      https://morning-merge.netlify.app
+
+$ netlify database status
+🟢 Netlify Database is enabled for this project
+🟢 The @netlify/database package is installed
+ℹ️  The local database is not running — it starts automatically with `netlify dev`
+
+Migrations directory (automatically applied when deploying to Netlify):
+  netlify/database/migrations
+
+🟢 Applied migrations (4)
+  • 20261213090000_create_newsroom
+  • 20261213120000_add_clippings
+  • 20261213130000_add_letters
+  • 20261213140000_letter_slots
+🟢 Pending migrations (0)
+```
+
+</details>
+
+<details>
+<summary><strong>CLI output — one <code>netlify dev</code> session (local Postgres + all 5 functions)</strong></summary>
+
+```
+$ netlify dev --port 8899
+⬥ Injecting environment variable values for all scopes
+⬥ Injected project settings env vars: GITHUB_TOKEN
+⬥ Running static server from "morning-merge/public"
+⬥ Setting up local dev server
+⬥ Local dev server ready: http://localhost:8899
+⬥ Loaded function clip
+⬥ Loaded function pages
+⬥ Loaded function delivery
+⬥ Loaded function letter
+⬥ Loaded function print
+
+Request from ::1: GET /
+Response with status 200 in 538 ms.
+Request from ::1: GET /netlify/cli
+Response with status 200 in 526 ms.
+```
+
+</details>
+
+Production deploys were shipped with `netlify deploy --prod` (deploy titles above are the author's own CLI deploy messages, e.g. `prod: first live edition`); day-to-day iteration used `netlify dev` because CLI draft deploys get no database connection and each production deploy costs credits. Migrations were applied by the deploys themselves (`netlify database migrations apply` locally; the migrations directory auto-applies on deploy, per `netlify database status` above), and the optional GitHub token was set with `netlify env:set GITHUB_TOKEN …`.
 
 ### Tests — `npm run check` (7/7)
 
