@@ -20,7 +20,7 @@ Name a repository and The Morning Merge prints what happened since yesterday as 
 
 Everyone on the team reads the same page, and it is printed once. Every later reader gets the stored edition from the archive, so no model is called a second time.
 
-> **Status.** Feature-complete, with all checks passing locally. Not deployed yet: Netlify AI Gateway and Netlify Database need a team on a credit-based plan (see [Deploy it](#deploy-it)). The screenshots below come from a local run, before the gateway was enabled. Every desk therefore ran as plain *wire copy*, the deterministic fallback that prints GitHub's own text.
+> **Status.** Live at **https://morning-merge.netlify.app**. Netlify AI Gateway and Netlify Database run on a credit-based Free team. The screenshots below are from the live site on 14 December 2026: every story was written by the three desks through AI Gateway (Anthropic, OpenAI, Gemini), and each edition cost about 0.23 credits.
 
 <p align="center">
   <img src="docs/screenshots/edition.png" alt="An edition of The Morning Merge for netlify/cli: lead story, CI weather box, ticker and commit authors" width="100%">
@@ -164,10 +164,12 @@ By @davbree.
 - 27.29.0 (2026-12-11) Features deploy: support --remote for non-git projects (#12570)
 ```
 
-### Not yet verified
+### Verified live (14 December 2026)
 
-- **Live model output.** The three desks and the letters desk have not yet run through AI Gateway, because the gateway is disabled on legacy-plan teams. Until it runs, the real prose, the provider SDK calls and the cost per edition are unproven.
-- **Hosted database.** The four migrations have run only against local Postgres.
+- **All three providers through AI Gateway.** The `withastro/astro` edition was written by `claude-haiku-5-5` (front page), `gpt-6-luna` (bulletin) and `gemini-3.1-flash-lite` (weather and opinion), for $0.0013 in total. Each edition's JSON lists the provider, model, tokens, time and cost for every desk: `/withastro/astro/2026-12-14.json`.
+- **Cross-provider cover in production.** Before a fix, Claude Haiku 5.5 spent its token budget thinking and filed no JSON; OpenAI covered the front page and the edition still printed. The byline now records why a provider did not file (`misses`).
+- **Hosted database.** All four migrations were applied by the production deploy. The archive, week page, badge, RSS, Markdown and JSON routes return 200 on the live site.
+- **Letters to the editor.** A test letter on the `withastro/astro` edition was answered by Gemini from that edition's facts.
 
 ## Safety and cost
 
