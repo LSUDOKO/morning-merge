@@ -624,6 +624,19 @@ One edition ≈ **0.23 credits** (e.g. $0.001264 × 180 credits/$ — measured l
 
 Everything in this section was verified on **14 December 2026**: Netlify CLI commands run against the linked project, tests re-run locally, production routes and headers curled live. Account email and tokens are redacted in the excerpts below — the CLI itself never prints env values without an interactive prompt.
 
+### Screenshots of the proof
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/netlify/db.png" alt="netlify database status: Netlify Database enabled for morning-merge, four migrations applied, none pending"><p><strong>Netlify Database.</strong> Enabled for the project, with all four migrations applied by the production deploy.</p></td>
+    <td width="50%" valign="top"><img src="docs/netlify/ai.png" alt="The withastro/astro edition JSON: front page by anthropic claude-haiku-5-5, bulletin by openai gpt-6-luna, opinion by gemini gemini-3.1-flash-lite, total cost 0.001264 dollars"><p><strong>AI Gateway.</strong> One edition, three providers. Each desk's model, tokens, time and cost is stored with the edition.</p></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/netlify/deploys.png" alt="Netlify production deploy history for morning-merge, every deploy ready"><p><strong>Deploys.</strong> The production deploy history of project <code>morning-merge</code>.</p></td>
+    <td width="50%" valign="top"><img src="docs/netlify/cdn.png" alt="Live response headers: cache-status Netlify Durable hit, and an Image CDN avatar returning 200"><p><strong>CDN and Image CDN.</strong> Pages are served from the durable cache, and avatars come through <code>/.netlify/images</code>.</p></td>
+  </tr>
+</table>
+
 ### Built, developed and deployed with the Netlify CLI
 
 This project was not hand-wired to Netlify: it is linked, developed, built, migrated and deployed through the **Netlify CLI** (`netlify-cli/27.29.0`). Every step judges would expect is below, with the actual output from the linked `morning-merge` project.
