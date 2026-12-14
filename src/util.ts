@@ -75,3 +75,6 @@ export const fmtCredits = (usd: number): string => {
 
 /** Each answered letter costs credits; five is a full letters page. */
 export const LETTERS_PER_EDITION = 5;
+
+/** The CDN cache tag for every page of one desk; printing a new edition purges it. */
+export const deskTag = (d: { owner: string; repo: string }) => `desk:${d.owner}/${d.repo}`.toLowerCase();

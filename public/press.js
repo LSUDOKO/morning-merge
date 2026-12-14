@@ -7,10 +7,27 @@
       const [owner, repo] = value.split("/");
       if (owner && repo) {
         event.preventDefault();
-        location.href = "/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+        fold(() => (location.href = "/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo)));
       }
     });
   }
+
+  // A search folds the sheet shut before the results open, like a reader closing one paper for the next.
+  function fold(go) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go();
+    document.documentElement.classList.add("folding");
+    setTimeout(go, 420);
+  }
+  for (const search of document.querySelectorAll('form[role="search"]')) {
+    search.addEventListener("submit", (event) => {
+      if (search.dataset.folded) return;
+      event.preventDefault();
+      search.dataset.folded = "1";
+      fold(() => search.submit());
+    });
+  }
+  // Coming back with the back button restores a folded page from the cache; open it again.
+  addEventListener("pageshow", () => document.documentElement.classList.remove("folding"));
 
   // Left and right arrows turn to the previous and next edition.
   document.addEventListener("keydown", (event) => {

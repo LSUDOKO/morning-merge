@@ -1,14 +1,17 @@
-/* The Morning Merge. Grey newsprint, black ink, and one spot colour: the purple GitHub gives a merged pull request. */
+/* The Morning Merge. A broadsheet on a desk: newsprint, black ink, a blackletter nameplate and one press red. */
 :root {
-  --paper: #e7e4db;
-  --paper-deep: #dcd8cc;
-  --ink: #1d1b18;
-  --muted: #57534b;
-  --spot: #5b2bb5;
-  --pass: #2c6a37;
-  --fail: #a3271e;
-  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
-  --sans: "Chivo", "Franklin Gothic Medium", "Helvetica Neue", Arial, sans-serif;
+  --paper: #efe7d3;
+  --paper-deep: #e3d9c1;
+  --desk: #2b2621;
+  --ink: #1b1916;
+  --muted: #5b5347;
+  --spot: #8e1c17;
+  --pass: #2f5d33;
+  --fail: #8e1c17;
+  --blackletter: "UnifrakturMaguntia", "Old English Text MT", serif;
+  --display: "Old Standard TT", "Times New Roman", serif;
+  --serif: "Libre Caslon Text", "Iowan Old Style", Georgia, serif;
+  --sans: "Libre Franklin", "Franklin Gothic Medium", "Helvetica Neue", Arial, sans-serif;
   --hair: 1px solid var(--ink);
 }
 
@@ -18,7 +21,7 @@ html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: radial-gradient(ellipse at 50% 0%, #463e35 0%, var(--desk) 55%, #1c1915 100%) fixed;
   color: var(--ink);
   font-family: var(--serif);
   font-size: 1.125rem;
@@ -38,7 +41,51 @@ strong { font-weight: 600; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 1rem; background: var(--ink); color: var(--paper); padding: 0.5rem 1rem; z-index: 10; }
 
-.sheet { max-width: 73rem; margin: 0 auto; padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 3rem; }
+.sheet {
+  position: relative;
+  max-width: 73rem;
+  margin: clamp(0rem, 2.5vw, 2rem) auto 3rem;
+  padding: 1.5rem clamp(1rem, 3vw, 2.75rem) 3rem;
+  /* Paper fibre over crumpled relief over newsprint. */
+  background: url("/grain.svg"), url("/crumple.svg") center top / 100% auto, var(--paper);
+  background-blend-mode: multiply, multiply, normal;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 3px rgba(0, 0, 0, 0.35), 0 18px 40px rgba(0, 0, 0, 0.45), 0 50px 90px -30px rgba(0, 0, 0, 0.6);
+  view-transition-name: sheet;
+  animation: unfold 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: 50% 0;
+}
+/* The centre fold of a broadsheet, and the horizontal fold it was delivered in: "above the fold". */
+.sheet::before, .sheet::after { content: ""; position: absolute; pointer-events: none; }
+.sheet::before { top: 0; bottom: 0; left: calc(50% - 1px); width: 3px; background: linear-gradient(90deg, rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.05)); }
+.sheet::after { left: 0; right: 0; top: 56rem; height: 14px; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.06) 45%, rgba(255, 255, 255, 0.4) 55%, transparent); }
+.sheet > * { position: relative; z-index: 1; }
+
+@keyframes unfold {
+  from { transform: perspective(2200px) rotateX(-24deg) scale(0.96); opacity: 0; }
+  60% { opacity: 1; }
+  to { transform: none; }
+}
+
+/* Moving between pages turns the sheet like a page of a book: the old one folds away on its spine, the new one opens. */
+@view-transition { navigation: auto; }
+html:active-view-transition .sheet { animation: none; }
+::view-transition-group(sheet) { animation-duration: 0.75s; }
+::view-transition-old(sheet) { animation: page-away 0.6s cubic-bezier(0.55, 0, 0.75, 0.3) both; transform-origin: 0 30%; }
+::view-transition-new(sheet) { animation: page-open 0.75s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) both; transform-origin: 100% 30%; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+@keyframes page-away {
+  to { transform: perspective(2400px) rotateY(-88deg) skewY(2deg); filter: brightness(0.55); }
+}
+@keyframes page-open {
+  from { transform: perspective(2400px) rotateY(70deg); filter: brightness(0.6); opacity: 0.2; }
+  to { transform: none; filter: none; opacity: 1; }
+}
+/* While a search or a new repository is sent, the sheet folds in half before the next page opens. */
+html.folding .sheet { animation: fold-shut 0.45s cubic-bezier(0.55, 0, 0.75, 0.3) forwards; }
+@keyframes fold-shut {
+  to { transform: perspective(1800px) rotateX(70deg) scaleY(0.6); filter: brightness(0.6); }
+}
+
 
 /* ---------- nameplate ---------- */
 
@@ -54,20 +101,18 @@ strong { font-weight: 600; }
 
 .title {
   display: block;
-  font-family: var(--serif);
-  font-weight: 800;
-  font-size: clamp(2.2rem, 5.4vw, 4.4rem);
-  line-height: 0.95;
-  letter-spacing: -0.035em;
+  font-family: var(--blackletter);
+  font-weight: 400;
+  font-size: clamp(2.2rem, 5.4vw, 4.6rem);
+  line-height: 1;
   text-decoration: none;
   color: var(--ink);
-  /* The second plate of a two-colour press, a hair out of register. */
-  text-shadow: 0.035em 0.025em 0 color-mix(in srgb, var(--spot) 85%, transparent);
-  font-variation-settings: "opsz" 72;
+  /* Ink spreads a little into newsprint. */
+  text-shadow: 0 0 1px rgba(27, 25, 22, 0.45);
 }
 a.title:hover { color: var(--ink); }
 
-.motto { font-style: italic; font-size: 1rem; margin-top: 0.45rem; color: var(--muted); }
+.motto { font-family: var(--display); font-style: italic; font-size: 1.05rem; margin-top: 0.45rem; color: var(--muted); }
 
 .ear {
   display: flex;
@@ -126,15 +171,16 @@ main h2, .colophon h2 {
 }
 
 .lead h1 {
-  font-weight: 800;
-  font-size: clamp(2.1rem, 5.2vw, 4.1rem);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(2.2rem, 5.4vw, 4.4rem);
   line-height: 1.02;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
   font-variation-settings: "opsz" 72;
   text-wrap: balance;
 }
 
-.deck { font-size: 1.35rem; line-height: 1.32; font-style: italic; margin-top: 0.8rem; max-width: 44rem; text-wrap: pretty; }
+.deck { font-family: var(--display); font-size: 1.4rem; line-height: 1.32; font-style: italic; margin-top: 0.8rem; max-width: 44rem; text-wrap: pretty; }
 
 .lead-body {
   columns: 2 17rem;
@@ -153,7 +199,8 @@ main h2, .colophon h2 {
   font-size: 3.6em;
   line-height: 0.82;
   padding: 0.06em 0.08em 0 0;
-  color: var(--spot);
+  font-family: var(--display);
+  color: var(--ink);
 }
 
 .halftone { float: left; width: 8.25rem; margin: 0.3rem 1rem 0.4rem 0; break-inside: avoid; }
@@ -222,6 +269,7 @@ main h2, .colophon h2 {
 .story-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0 1.75rem; }
 .story { padding-right: 1.75rem; border-right: var(--hair); }
 .story:last-child { border-right: 0; padding-right: 0; }
+.story h3, .ship h3, .editorial h3, .card-head, .wx-head, .what, .desks h3 { font-family: var(--display); }
 .story h3, .ship h3, .editorial h3 { font-weight: 800; font-size: 1.45rem; line-height: 1.12; letter-spacing: -0.01em; margin-bottom: 0.45rem; text-wrap: balance; }
 .story p, .ship p { font-size: 1.02rem; }
 .ship { max-width: 46rem; margin-bottom: 1rem; }
@@ -298,6 +346,7 @@ main h2, .colophon h2 {
 
 .pitch { padding: 2.5rem 0 2.75rem; border-top: 4px double var(--ink); }
 .pitch-head {
+  font-family: var(--display);
   border: 0; padding: 0; margin: 0;
   font-family: var(--serif);
   font-weight: 800;
@@ -322,8 +371,8 @@ main .pitch-head { border-top: 0; margin-bottom: 0; }
 
 .stand { padding-bottom: 2.5rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: 1.25rem; }
-.card { display: flex; flex-direction: column; gap: 0.5rem; border: var(--hair); padding: 0.9rem 1rem 0.8rem; text-decoration: none; background: var(--paper); transition: box-shadow 120ms ease, transform 120ms ease; }
-.card:hover { color: var(--ink); box-shadow: 5px 5px 0 var(--spot); transform: translate(-2px, -2px); }
+.card { display: flex; flex-direction: column; gap: 0.5rem; border: var(--hair); padding: 0.9rem 1rem 0.8rem; text-decoration: none; background: rgba(255, 252, 240, 0.35); transition: box-shadow 160ms ease, transform 160ms ease; }
+.card:hover { color: var(--ink); box-shadow: 0 10px 18px -8px rgba(0, 0, 0, 0.45); transform: translateY(-3px) rotate(-0.4deg); }
 .card-desk { display: flex; align-items: center; gap: 0.45rem; font-family: var(--sans); font-weight: 800; font-size: 0.82rem; border-bottom: 3px double var(--ink); padding-bottom: 0.5rem; overflow-wrap: anywhere; }
 .card-desk img { border-radius: 50%; filter: grayscale(1); }
 .card-head { font-weight: 800; font-size: 1.4rem; line-height: 1.1; letter-spacing: -0.012em; text-wrap: balance; }
@@ -338,7 +387,8 @@ main .pitch-head { border-top: 0; margin-bottom: 0; }
 /* ---------- pressroom (printing) and messages ---------- */
 
 .pressroom { border-top: 4px double var(--ink); padding: 3rem 0; text-align: center; }
-.pressroom h1 { font-weight: 800; font-size: clamp(1.8rem, 4.5vw, 3rem); line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
+.pressroom h1 {
+  font-family: var(--display); font-weight: 800; font-size: clamp(1.8rem, 4.5vw, 3rem); line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
 .pressroom .deck { margin: 1rem auto; }
 .pressroom .status { font-family: var(--sans); font-weight: 600; font-size: 1rem; min-height: 3em; }
 .pressroom.stopped .status { color: var(--fail); }
@@ -358,7 +408,8 @@ main .pitch-head { border-top: 0; margin-bottom: 0; }
 /* ---------- back issues ---------- */
 
 .archive { border-top: 4px double var(--ink); padding-top: 2rem; }
-.archive h1 { font-weight: 800; font-size: clamp(1.8rem, 4.5vw, 3rem); line-height: 1.05; letter-spacing: -0.02em; }
+.archive h1 {
+  font-family: var(--display); font-weight: 800; font-size: clamp(1.8rem, 4.5vw, 3rem); line-height: 1.05; letter-spacing: -0.02em; }
 .issues { list-style: none; padding: 0; margin: 2rem 0; max-width: 50rem; }
 .issues li { border-top: var(--hair); padding: 0.8rem 0; }
 .issues li > a { display: grid; grid-template-columns: 13rem 1fr; gap: 1rem; text-decoration: none; }
@@ -391,6 +442,8 @@ mark { background: color-mix(in srgb, var(--spot) 22%, transparent); color: inhe
 
 @media (max-width: 30rem) {
   body { font-size: 1.05rem; }
+  .sheet { margin: 0; }
+  .sheet::before { display: none; }
   .nameplate { grid-template-columns: 1fr; }
   .ear-right { text-align: left; }
   .field { flex-direction: column; }
@@ -399,12 +452,16 @@ mark { background: color-mix(in srgb, var(--spot) 22%, transparent); color: inhe
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sheet, html.folding .sheet { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .paper { animation: none; }
   .card { transition: none; }
 }
 
 @media print {
   body { background: #fff; font-size: 11pt; }
+  .sheet { background: none; box-shadow: none; animation: none; margin: 0; }
+  .sheet::before, .sheet::after { display: none; }
   .pager, .skip, .foot, .subscribe, .badge-offer, .clipline, .letters form { display: none; }
   .sheet { max-width: none; padding: 0; }
   a { text-decoration: none; }

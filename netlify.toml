@@ -11,3 +11,7 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Netlify Image CDN may fetch and transform GitHub avatars only.
+[images]
+  remote_images = ["https://avatars\\.githubusercontent\\.com/.*"]

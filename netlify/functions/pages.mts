@@ -2,18 +2,20 @@
 import type { Config, Context } from "@netlify/functions";
 import { archiveBody, badge, editionBody, homeBody, markdown, messageBody, page, printingBody, rss, weekBody } from "../../src/render.ts";
 import { store } from "../../src/store.ts";
-import { isIsoDate, isoDate, parseRepo } from "../../src/util.ts";
+import { deskTag, isIsoDate, isoDate, parseRepo } from "../../src/util.ts";
 
-const html = (body: string, status = 200, cdnSeconds = 0) =>
+const html = (body: string, status = 200, cdnSeconds = 0, tags: string[] = []) =>
   new Response(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": cdnSeconds ? "public, max-age=0, must-revalidate" : "no-store",
-      ...(cdnSeconds ? { "netlify-cdn-cache-control": `public, s-maxage=${cdnSeconds}${cdnSeconds > 30 ? `, stale-while-revalidate=${cdnSeconds * 4}` : ""}` } : {}),
+      ...(cdnSeconds ? { "netlify-cdn-cache-control": `public, durable, s-maxage=${cdnSeconds}${cdnSeconds > 30 ? `, stale-while-revalidate=${cdnSeconds * 4}` : ""}` } : {}),
+      // Printing an edition purges these tags, so the CDN can hold pages much longer than they change.
+      ...(cdnSeconds && tags.length ? { "netlify-cache-tag": tags.join(",") } : {}),
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
-      "content-security-policy": "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'self'; img-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     },
   });
 
@@ -28,7 +30,7 @@ export default async (req: Request, context: Context) => {
 
     if (url.pathname === "/") {
       const [cards, totals] = await Promise.all([db.newsstand(12), db.circulation()]);
-      return html(page({ title: "The Morning Merge: your repository's morning paper", description: "A daily newspaper for any public GitHub repository, written by three AI desks through Netlify AI Gateway and archived in Netlify Database.", path: "/", origin, body: homeBody(cards, totals) }), 200, 60);
+      return html(page({ title: "The Morning Merge: your repository's morning paper", description: "A daily newspaper for any public GitHub repository, written by three AI desks through Netlify AI Gateway and archived in Netlify Database.", path: "/", origin, body: homeBody(cards, totals) }), 200, 3600, ["newsstand"]);
     }
 
     if (url.pathname === "/go") {
@@ -46,7 +48,7 @@ export default async (req: Request, context: Context) => {
       const edition = desk && (await db.edition(desk.id, today));
       if (desk && edition) {
         const [nav, trend, clips, letters] = await Promise.all([db.neighbours(desk.id, today), db.trend(desk.id, today), db.clips(edition.id), db.letters(edition.id)]);
-        return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `Today's edition for ${desk.owner}/${desk.repo}.`, path: `/${desk.owner}/${desk.repo}`, origin, feed: `/${desk.owner}/${desk.repo}/feed.xml`, body: editionBody(desk, edition, nav, true, trend, origin, clips, letters) }), 200, 30);
+        return html(page({ title: `${edition.headline} | ${desk.owner}/${desk.repo} | The Morning Merge`, description: edition.copy.lead?.deck || `Today's edition for ${desk.owner}/${desk.repo}.`, path: `/${desk.owner}/${desk.repo}`, origin, feed: `/${desk.owner}/${desk.repo}/feed.xml`, body: editionBody(desk, edition, nav, true, trend, origin, clips, letters) }), 200, 30, [deskTag(desk)]);
       }
       // No edition yet today: this page asks the press to print one, then reloads.
       const latest = desk && (await db.latest(desk.id));
@@ -64,12 +66,12 @@ export default async (req: Request, context: Context) => {
     if (third === "archive") {
       const query = (url.searchParams.get("q") ?? "").slice(0, 100);
       const issues = await db.backIssues(desk.id, query);
-      return html(page({ title: `${desk.owner}/${desk.repo} back issues | The Morning Merge`, description: `Every edition printed for ${desk.owner}/${desk.repo}.`, path: `${base}/archive`, origin, noindex: Boolean(query), body: archiveBody(desk, issues, query) }), 200, query ? 0 : 120);
+      return html(page({ title: `${desk.owner}/${desk.repo} back issues | The Morning Merge`, description: `Every edition printed for ${desk.owner}/${desk.repo}.`, path: `${base}/archive`, origin, noindex: Boolean(query), body: archiveBody(desk, issues, query) }), 200, query ? 0 : 3600, [deskTag(desk)]);
     }
 
     if (third === "week") {
       const [week, wall] = await Promise.all([db.week(desk.id, today), db.wall(desk.id, today)]);
-      return html(page({ title: `The week at ${desk.owner}/${desk.repo} | The Morning Merge`, description: `Seven days of ${desk.owner}/${desk.repo}, added up from the archive.`, path: `${base}/week`, origin, body: weekBody(desk, today, week, wall) }), 200, 300);
+      return html(page({ title: `The week at ${desk.owner}/${desk.repo} | The Morning Merge`, description: `Seven days of ${desk.owner}/${desk.repo}, added up from the archive.`, path: `${base}/week`, origin, body: weekBody(desk, today, week, wall) }), 200, 3600, [deskTag(desk)]);
     }
 
     if (third === "feed.xml") {

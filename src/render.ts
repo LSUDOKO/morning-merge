@@ -35,7 +35,7 @@ ${o.feed ? `<link rel="alternate" type="application/rss+xml" title="${esc(o.titl
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;600;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,800;1,6..72,400;1,6..72,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -69,8 +69,9 @@ function nameplate(left: string, right: string, home = false): string {
 </header>`;
 }
 
+// Avatars go through Netlify Image CDN: resized, converted and cached at the edge, served from our own origin.
 const avatar = (url: string, size: number, alt = "") =>
-  url ? `<img src="${esc(safeUrl(url))}&s=${size * 2}" width="${size}" height="${size}" alt="${esc(alt)}" loading="lazy" decoding="async">` : "";
+  url ? `<img src="/.netlify/images?url=${encodeURIComponent(safeUrl(url))}&amp;w=${size * 2}&amp;h=${size * 2}&amp;fit=cover" width="${size}" height="${size}" alt="${esc(alt)}" loading="lazy" decoding="async">` : "";
 
 const itemLabel = (i: Item): string =>
   i.ref.startsWith("pr:") ? `Pull request #${i.number}` : i.ref.startsWith("issue:") ? `Issue #${i.number}` : i.ref.startsWith("release:") ? `Release ${i.ref.slice(8)}` : `Commit ${i.ref.slice(7)}`;
