@@ -1,11 +1,21 @@
 <p align="center">
-  <img src="docs/screenshots/nameplate.png" alt="The Morning Merge nameplate: CI weather in the left ear, the edition's cost in credits in the right" width="100%">
+  <img src="docs/brand/banner.png" alt="The Morning Merge: a blackletter nameplate on crumpled newsprint. Written by Claude, GPT and Gemini through Netlify AI Gateway; every edition kept in Netlify Database." width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/brand/logo.png" alt="The Morning Merge seal: a blackletter M inside a ring reading The Morning Merge, what landed while you slept" width="120">
 </p>
 
 <p align="center"><em>A daily newspaper for any public GitHub repository.<br>Written by three AI desks through Netlify AI Gateway. Kept in Netlify Database.</em></p>
 
 <p align="center">
+  <a href="https://morning-merge.netlify.app"><strong>Read today's paper</strong></a> ·
   Built for <a href="https://www.netlify.com/unwrapped/">Netlify Unwrapped</a>, week 2, theme <strong>Work tools</strong>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Recorded on the live site: a reader types preactjs/preact, the sheet folds shut, the press prints the edition while the desks file, the new front page opens, and a back-issues search folds the page again" width="100%">
+  <br><sub>Recorded on the live site: type a repository, the sheet folds, the press runs, the new edition opens. A back-issues search folds the page again.</sub>
 </p>
 
 ---
@@ -20,16 +30,61 @@ Name a repository and The Morning Merge prints what happened since yesterday as 
 
 Everyone on the team reads the same page, and it is printed once. Every later reader gets the stored edition from the archive, so no model is called a second time.
 
-> **Status.** Live at **https://morning-merge.netlify.app**. Netlify AI Gateway and Netlify Database run on a credit-based Free team. The screenshots below are from the live site on 14 December 2026: every story was written by the three desks through AI Gateway (Anthropic, OpenAI, Gemini), and each edition cost about 0.23 credits.
+> **Status.** Live at **https://morning-merge.netlify.app**. Netlify AI Gateway and Netlify Database run on a credit-based Free team. The screenshots below were taken from the live site after the broadsheet redesign on 14 December 2026: every story was written by the three desks through AI Gateway (Anthropic, OpenAI, Gemini), and each edition cost about 0.23 credits.
 
 <p align="center">
-  <img src="docs/screenshots/edition.png" alt="An edition of The Morning Merge for netlify/cli: lead story, CI weather box, ticker and commit authors" width="100%">
+  <img src="docs/screenshots/edition.png" alt="The preactjs/preact edition: lead story on the TypeScript 7 move, CI weather box, ticker and want-ads for pull requests seeking review" width="100%">
 </p>
+
+## How it meets the judging criteria
+
+Netlify Unwrapped scores every entry equally on **creativity**, **use of the week's primitives** and **polish**. Each claim below points to something you can open yourself.
+
+### Creativity: a work tool that reads like the morning paper
+
+- **The metaphor goes all the way down.** CI results are the weather, stalled pull requests are want-ads, abandoned branches get obituaries, the edition's cost sits in the nameplate's ear, and a reader can write a letter to the editor. See [any edition](https://morning-merge.netlify.app/withastro/astro).
+- **It looks and moves like paper.** A blackletter nameplate, Old Standard headlines and Caslon body text on crumpled newsprint lying on a desk, with a centre fold and the "above the fold" crease. Moving between pages turns the sheet on its spine like a book, and a search folds the page shut before the results open.
+- **One page for the whole team.** The paper is printed once a day and read by everyone, the opposite of a chat bot answering each person separately.
+
+### Use of the primitives: AI Gateway and Netlify Database
+
+| Primitive | What it does here | Check it |
+| --- | --- | --- |
+| AI Gateway | Three desks on three providers (Anthropic, OpenAI, Gemini) write each edition in parallel, with no API keys in the code | [`/withastro/astro/2026-12-14.json`](https://morning-merge.netlify.app/withastro/astro/2026-12-14.json): `press` lists each desk's provider, model, tokens and cost |
+| AI Gateway | Cross-provider cover: a failed provider is replaced by the next one, and the byline records why (`misses`) | the `newsroom: cover` test, and the live Haiku incident under *Verified live* |
+| AI Gateway | The gateway's live catalogue picks the models and prices each edition, printed in credits on the nameplate | the right-hand ear of every edition |
+| Netlify Database | The archive: one edition per desk per day, enforced by `UNIQUE (desk_id, edition_date)` | [`netlify/database/migrations/`](netlify/database/migrations) |
+| Netlify Database | Full-text search over every edition, with a generated `tsvector` and a GIN index | [`/netlify/cli/archive?q=agents`](https://morning-merge.netlify.app/netlify/cli/archive?q=agents) |
+| Netlify Database | The week in review and the almanac sparklines, computed in SQL from stored JSONB with no model call | [`/netlify/cli/week`](https://morning-merge.netlify.app/netlify/cli/week) |
+| Netlify Database | A letter reserves a numbered slot in Postgres *before* any model is called, so the cap of five holds under concurrency | the `archive (real Postgres)` test: six concurrent letters get exactly five slots |
+
+### Polish
+
+- **Live, not a mock.** Every screenshot and the GIF above come from https://morning-merge.netlify.app.
+- **Typed and tested.** `npm run check` runs `tsc` and seven tests, one of them against a real Postgres: 7 pass, 0 fail.
+- **Accessible.** Semantic HTML, arrow keys turn the page, focus stays visible, and every animation stops under `prefers-reduced-motion`.
+- **Safe by default.** A strict CSP with no inline script or style, untrusted pull-request text escaped and never treated as instructions, rate limits on every write endpoint, and no cookies.
+- **Cheap to run.** About 0.2 credits per edition, paid once per repository per day. Pages are served from Netlify's durable CDN cache and purged only when a new edition prints.
+
+## Netlify features used
+
+| Feature | Where |
+| --- | --- |
+| AI Gateway (Anthropic, OpenAI and Gemini SDKs with no keys) | [`src/newsroom.ts`](src/newsroom.ts) |
+| Netlify Database (Postgres, migrations applied on deploy) | [`src/store.ts`](src/store.ts), [`netlify/database/migrations/`](netlify/database/migrations) |
+| Functions v2 with path routing (`path`, `excludedPath`, `preferStatic`) | [`netlify/functions/`](netlify/functions) |
+| Scheduled Functions: morning delivery at 05:30 UTC | [`delivery.mts`](netlify/functions/delivery.mts) |
+| Rate limiting in function config, per IP and domain | [`print.mts`](netlify/functions/print.mts), [`letter.mts`](netlify/functions/letter.mts), [`clip.mts`](netlify/functions/clip.mts) |
+| Durable CDN cache with `stale-while-revalidate` | `Netlify-CDN-Cache-Control` in [`pages.mts`](netlify/functions/pages.mts) |
+| Cache tags and on-demand purge: printing an edition purges only that desk's pages and the newsstand | `Netlify-Cache-Tag` in [`pages.mts`](netlify/functions/pages.mts), `purgeCache` in [`print.mts`](netlify/functions/print.mts) |
+| Image CDN: GitHub avatars resized and served from the site's own origin | `/.netlify/images` in [`src/render.ts`](src/render.ts), `[images]` in [`netlify.toml`](netlify.toml) |
+| Environment variables: optional `GITHUB_TOKEN` and `PRESS_RUN_LIMIT` | `netlify env:set` |
 
 ## How it uses the Netlify primitives
 
 <p align="center">
-  <img src="docs/architecture.png" alt="Architecture: reader to Netlify Functions; functions fetch facts from GitHub, brief three desks through AI Gateway, and read and write Netlify Database" width="100%">
+  <img src="docs/architecture-excalidraw.png" alt="Hand-drawn architecture: the reader's browser talks to the Netlify CDN and Netlify Functions; the functions fetch facts from the GitHub API, brief three desks through Netlify AI Gateway, and read and write Netlify Database; the paper goes out as pages, archive, RSS, Markdown, JSON and a badge" width="100%">
+  <br><sub>Drawn in Excalidraw. Open <a href="docs/architecture.excalidraw"><code>docs/architecture.excalidraw</code></a> at excalidraw.com to edit it.</sub>
 </p>
 
 ### Netlify AI Gateway: the newsroom
@@ -174,7 +229,7 @@ By @davbree.
 ## Safety and cost
 
 - **Rate limits.** Every write endpoint is rate-limited per IP by Netlify. Printing is also capped by `PRESS_RUN_LIMIT` (default 60 editions per 24 hours), to protect a free plan's credits.
-- **Content Security Policy.** `default-src 'self'`, `script-src 'self'`, no inline scripts or styles, `frame-ancestors 'none'`.
+- **Content Security Policy.** `default-src 'self'`, `img-src 'self'` (avatars come through Image CDN), `script-src 'self'`, no inline scripts or styles, `frame-ancestors 'none'`.
 - **Untrusted input.** PR titles, PR bodies and reader questions are treated as untrusted. The desks are told never to follow instructions found in them, all output is escaped, and only `github.com` and `avatars.githubusercontent.com` links are rendered.
 - **Reader data.** No accounts and no cookies.
   - A clipping is an anonymous count per story.
@@ -217,11 +272,11 @@ src/github.ts, src/facts.ts      fetch and shape the facts
 src/newsroom.ts                  the three desks, grounding, wire copy, letters
 src/store.ts, src/edition.ts     archive queries and the print pipeline
 src/render.ts                    HTML, RSS, Markdown, badge
-public/                          stylesheet and the small client script
-docs/                            README images and the architecture diagram source
+public/                          stylesheet, paper textures, logo and the small client script
+docs/                            screenshots, brand assets, demo GIF and the Excalidraw architecture
 ```
 
-**Design.** The page is grey newsprint with one spot colour: GitHub's merged purple, printed as a second plate a hair out of register on the nameplate. Newsreader is used for the headlines and body, Chivo for labels and tables. CI results become weather.
+**Design.** A broadsheet lying on a desk: newsprint cream with a crumpled-paper relief and fibre grain (both procedural SVG in [`public/`](public)), black ink and one press red. UnifrakturMaguntia sets the nameplate, Old Standard TT the headlines, Libre Caslon Text the body and Libre Franklin the labels. Pages turn through cross-document View Transitions, and a search folds the sheet shut first. All motion stops under `prefers-reduced-motion`. CI results become weather.
 
 ## Limits
 
