@@ -36,6 +36,7 @@ export interface Byline {
   tokensOut: number;
   usd: number;
   ms: number;
+  misses?: string[]; // why earlier providers on this desk did not file
 }
 
 export interface Deltas { stars: number; forks: number; openIssues: number } // change since the previous edition
@@ -97,7 +98,8 @@ const CALL_TIMEOUT = 25_000;
 export const askGateway: Ask = async (provider, model, system, user, maxTokens) => {
   if (provider === "anthropic") {
     anthropic ??= new Anthropic({ timeout: CALL_TIMEOUT, maxRetries: 1 });
-    const res = await anthropic.messages.create({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] });
+    // Haiku 5.5 thinks by default and thinking eats max_tokens; the desk wants JSON, not reasoning.
+    const res = await anthropic.messages.create({ model, max_tokens: maxTokens * 3, thinking: { type: "disabled" }, system, messages: [{ role: "user", content: user }] });
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     return { text, tokensIn: res.usage.input_tokens, tokensOut: res.usage.output_tokens };
   }
@@ -274,19 +276,22 @@ export function wireCopy(f: Facts): Copy {
 
 async function fileCopy(a: Assignment, f: Facts, ask: Ask, catalogue: Catalogue | null, isStaffed: (p: Provider) => boolean): Promise<{ copy: Partial<Copy>; byline: Byline }> {
   const started = Date.now();
+  const misses: string[] = [];
   for (const provider of a.order) {
-    if (!isStaffed(provider)) continue;
+    if (!isStaffed(provider)) { misses.push(`${provider}: not staffed`); continue; }
     const { model, price } = pickModel(catalogue, provider);
     try {
       const reply = await ask(provider, model, HOUSE_RULES(a.title), a.user, a.maxTokens);
       const copy = ground(a.desk, parseJson(reply.text), f);
       const usd = (reply.tokensIn * price.input + reply.tokensOut * price.output) / 1e6;
-      return { copy, byline: { desk: a.desk, provider, model, covering: provider !== a.order[0], tokensIn: reply.tokensIn, tokensOut: reply.tokensOut, usd, ms: Date.now() - started } };
+      return { copy, byline: { desk: a.desk, provider, model, covering: provider !== a.order[0], tokensIn: reply.tokensIn, tokensOut: reply.tokensOut, usd, ms: Date.now() - started, ...(misses.length && { misses }) } };
     } catch (error) {
-      console.warn(`[newsroom] ${a.desk} desk: ${provider}/${model} did not file:`, error instanceof Error ? error.message : error);
+      const why = error instanceof Error ? error.message : String(error);
+      misses.push(`${provider}/${model}: ${why.slice(0, 200)}`);
+      console.error(`[newsroom] ${a.desk} desk: ${provider}/${model} did not file:`, why);
     }
   }
-  return { copy: {}, byline: { desk: a.desk, provider: "wire", model: "wire copy", covering: false, tokensIn: 0, tokensOut: 0, usd: 0, ms: Date.now() - started } };
+  return { copy: {}, byline: { desk: a.desk, provider: "wire", model: "wire copy", covering: false, tokensIn: 0, tokensOut: 0, usd: 0, ms: Date.now() - started, misses } };
 }
 
 /**
