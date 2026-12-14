@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Recorded on the live site: a reader types preactjs/preact, the sheet folds shut, the press prints the edition while the desks file, the new front page opens, and a back-issues search folds the page again" width="100%">
-  <br><sub>Recorded on the live site: type a repository, the sheet folds, the press runs, the new edition opens. A back-issues search folds the page again.</sub>
+  <img src="docs/demo.gif" alt="Recorded on the live site: a reader types honojs/node-server, the sheet folds shut, the press prints the edition while the desks file, the new front page opens, and a back-issues search folds the page and finds the story" width="100%">
+  <br><sub>Recorded on the live site: type a repository, the sheet folds, the press runs, the new edition opens. A back-issues search folds the page and finds the story.</sub>
 </p>
 
 ---
@@ -225,6 +225,9 @@ By @davbree.
 - **Cross-provider cover in production.** Before a fix, Claude Haiku 5.5 spent its token budget thinking and filed no JSON; OpenAI covered the front page and the edition still printed. The byline now records why a provider did not file (`misses`).
 - **Hosted database.** All four migrations were applied by the production deploy. The archive, week page, badge, RSS, Markdown and JSON routes return 200 on the live site.
 - **Letters to the editor.** A test letter on the `withastro/astro` edition was answered by Gemini from that edition's facts.
+- **Durable CDN cache.** `curl -sI https://morning-merge.netlify.app/withastro/astro` returned `cache-status: "Netlify Durable"; hit`.
+- **Purge on print.** The home page is cached for an hour, yet `preactjs/preact` appeared on the newsstand right after its first edition printed, because printing purged the `newsstand` tag.
+- **Image CDN.** Avatars load from `/.netlify/images?url=…&w=40&h=40&fit=cover` and return `200 image/png`; the CSP allows images from the site's own origin only.
 
 ## Safety and cost
 
