@@ -240,12 +240,12 @@ By @davbree.
 ## Deploy it
 
 1. Use a Netlify team on a credit-based plan; the free plan works. AI Gateway and Netlify Database do not exist on legacy plans.
-2. Run `netlify link`, then `netlify deploy` for a preview. The first deploy provisions the database and applies the four migrations.
-3. Run `netlify deploy --prod` once. AI Gateway switches on after the first production deploy.
+2. Run `netlify link`, then try it locally with `netlify dev`, which starts a local Postgres. CLI draft deploys get no database connection, so test locally rather than on previews.
+3. Run `netlify deploy --prod`. It provisions the database, applies the four migrations, and switches on AI Gateway.
 4. Optional: `netlify env:set GITHUB_TOKEN <token with no scopes>` raises GitHub's limit from 60 to 5,000 requests an hour.
 5. Open `/netlify/cli`, or any public repository, to print the first edition.
 
-Each production deploy costs credits, so iterate on previews.
+Each production deploy costs credits, so iterate with `netlify dev`.
 
 ## Run it locally
 
